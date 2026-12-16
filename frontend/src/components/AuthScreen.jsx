@@ -5,6 +5,7 @@ import {
   Clock,
   Loader2,
   Lock,
+  Radar,
   ShieldCheck,
   User,
 } from "lucide-react";
@@ -80,11 +81,9 @@ export default function AuthScreen({ needsSetup = false, onAuthenticated }) {
       <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900/90 p-7 shadow-2xl">
         {/* Branding */}
         <div className="flex flex-col items-center text-center">
-          <img
-            src="/unemployed.jpg"
-            alt="JDLens"
-            className="h-14 w-14 rounded-2xl border border-zinc-700 object-cover shadow-lg"
-          />
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-400 shadow-lg">
+            <Radar className="h-7 w-7" />
+          </div>
           <h1 className="mt-3 text-xl font-bold tracking-tight text-zinc-100">
             JDLens
           </h1>

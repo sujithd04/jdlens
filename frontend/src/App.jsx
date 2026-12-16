@@ -349,11 +349,9 @@ export default function App() {
       <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex shrink-0 items-center gap-2.5 py-2.5">
-            <img
-              src="/unemployed.jpg"
-              alt="JDLens"
-              className="h-8 w-8 rounded-lg border border-zinc-700 object-cover"
-            />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
+              <Radar className="h-4 w-4" />
+            </div>
             <span className="text-base font-bold tracking-tight text-zinc-100">
               JDLens
             </span>
