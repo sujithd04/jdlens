@@ -7,8 +7,11 @@ import {
   LogOut,
   Plus,
   Radar,
+  RefreshCw,
   ShieldCheck,
+  Sparkles,
   Target,
+  X,
 } from "lucide-react";
 import {
   api,
@@ -56,12 +59,12 @@ export default function App() {
     ? readJsonCache(`jdlens_u${initialUser.id}_summary`, null)
     : null;
 
-  const [authLoading, setAuthLoading] = useState(
-    Boolean(initialToken && !initialUser)
-  );
+  const [authLoading, setAuthLoading] = useState(false);
   const [user, setUser] = useState(initialUser);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [pendingUserCount, setPendingUserCount] = useState(0);
+  const [backendStatus, setBackendStatus] = useState("checking"); // checking | ready | waking | unreachable
+  const [bannerDismissed, setBannerDismissed] = useState(false);
 
   const [activeTab, setActiveTab] = useState("analytics");
   const [addJdOpen, setAddJdOpen] = useState(false);
@@ -97,6 +100,27 @@ export default function App() {
     setAddJdOpen(false);
     setActiveTab("analytics");
   }, []);
+
+  const checkBackendHealth = useCallback(async () => {
+    setBackendStatus("checking");
+    setBannerDismissed(false);
+    const wakeTimer = setTimeout(() => {
+      setBackendStatus((prev) => (prev === "checking" ? "waking" : prev));
+    }, 3000);
+
+    try {
+      await api.health();
+      clearTimeout(wakeTimer);
+      setBackendStatus("ready");
+    } catch {
+      clearTimeout(wakeTimer);
+      setBackendStatus("unreachable");
+    }
+  }, []);
+
+  useEffect(() => {
+    checkBackendHealth();
+  }, [checkBackendHealth]);
 
   useEffect(() => {
     let cancelled = false;
@@ -326,28 +350,71 @@ export default function App() {
       ? Math.round(Number(analyticsSnapshot.readiness_pct) || 0)
       : null;
 
-  if (authLoading) {
+  const coldStartBanner =
+    !bannerDismissed &&
+    (backendStatus === "waking" || backendStatus === "unreachable") ? (
+      <div
+        role="status"
+        className={`border-b px-4 py-2 text-xs ${
+          backendStatus === "unreachable"
+            ? "border-rose-500/35 bg-rose-500/10 text-rose-200"
+            : "border-amber-500/35 bg-amber-500/10 text-amber-200"
+        }`}
+      >
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {backendStatus === "waking" ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-amber-400" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+            )}
+            <span className="truncate sm:whitespace-normal">
+              {backendStatus === "waking"
+                ? "Waking up JDPilot server (free-tier cold start can take ~30–50s on first load)..."
+                : "JDPilot server is temporarily unreachable."}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {backendStatus === "unreachable" && (
+              <button
+                type="button"
+                onClick={checkBackendHealth}
+                className="inline-flex items-center gap-1 rounded-md border border-rose-400/40 bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-500/30"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Retry
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setBannerDismissed(true)}
+              className="rounded p-1 opacity-75 transition hover:bg-zinc-800 hover:opacity-100"
+              aria-label="Dismiss banner"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null;
+
+  if (!user) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-zinc-950 text-zinc-400">
-        <Loader2 className="h-6 w-6 animate-spin text-teal-400" />
-        <p className="text-xs">Loading JDLens...</p>
+      <div className="min-h-screen bg-zinc-950 text-zinc-100">
+        {coldStartBanner}
+        <AuthScreen
+          needsSetup={needsSetup}
+          onAuthenticated={handleAuthenticated}
+        />
       </div>
     );
   }
 
-  if (!user) {
-    return (
-      <AuthScreen
-        needsSetup={needsSetup}
-        onAuthenticated={handleAuthenticated}
-      />
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 overflow-x-hidden">
+      {coldStartBanner}
       <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 sm:px-6 md:flex-nowrap">
           <div className="flex shrink-0 items-center gap-2.5 py-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
               <Radar className="h-4 w-4" />
@@ -355,11 +422,14 @@ export default function App() {
             <span className="text-base font-bold tracking-tight text-zinc-100">
               JDLens
             </span>
+            <span className="hidden rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-[10px] font-medium text-cyan-300 lg:inline-flex">
+              Public Demo • Powered by 200 open-source sample JDs
+            </span>
           </div>
 
           <nav
             aria-label="Primary navigation"
-            className="flex items-center gap-1 overflow-x-auto"
+            className="order-3 flex w-full items-center gap-1 overflow-x-auto border-t border-zinc-800/70 md:order-2 md:w-auto md:border-t-0"
           >
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -391,7 +461,7 @@ export default function App() {
             })}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="order-2 flex shrink-0 items-center gap-2 py-2 md:order-3 md:py-0">
             <button
               type="button"
               onClick={() => setAddJdOpen(true)}
@@ -430,6 +500,10 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      <div className="border-b border-zinc-800/70 bg-zinc-900/50 px-4 py-1.5 text-center text-[11px] text-cyan-300 lg:hidden">
+        Public Demo • Powered by 200 open-source sample JDs
+      </div>
 
       <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
         {activeTab === "analytics" && (

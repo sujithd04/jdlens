@@ -227,7 +227,7 @@ export default function AddJdModal({
                   AI Auto-Fill
                 </span>
                 <span className="hidden sm:inline text-[11px] text-zinc-400">
-                  · PDF or pasted text (missing fields stay blank)
+                  · PDF or TXT (&le; 2 MB) or pasted text
                 </span>
               </div>
 
@@ -235,7 +235,7 @@ export default function AddJdModal({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="application/pdf,.pdf"
+                  accept="application/pdf,.pdf,.txt,text/plain"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0] || null;
@@ -247,11 +247,11 @@ export default function AddJdModal({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-cyan-400/60 hover:text-cyan-200"
-                  title={pdfFile ? pdfFile.name : "Upload JD PDF"}
+                  title={pdfFile ? pdfFile.name : "Upload JD PDF or TXT"}
                 >
                   <FileUp className="h-3.5 w-3.5 text-cyan-400" />
                   <span className="max-w-[160px] truncate">
-                    {pdfFile ? pdfFile.name : "Upload PDF"}
+                    {pdfFile ? pdfFile.name : "Upload PDF / TXT"}
                   </span>
                 </button>
                 {pdfFile && (
@@ -283,6 +283,9 @@ export default function AddJdModal({
                 </button>
               </div>
             </div>
+            <p className="mt-1.5 text-[11px] text-zinc-400">
+              Uploaded text is sent to Google Gemini for parsing and is not stored on our servers.
+            </p>
 
             {parseNotice && (
               <div className="mt-2 rounded-lg border border-cyan-500/25 bg-zinc-950/75 px-2.5 py-1 text-[11px] text-cyan-200">

@@ -57,3 +57,29 @@ Hardened the FastAPI backend for public deployment with admin secret enforcement
 ### Challenges & Fixes
 - **Free-tier quota exhaustion risk:** Without a global daily cap and per-IP throttling, a public demo could exhaust Gemini/Jina free-tier quotas quickly. Added zero-dependency in-memory rate limiting (`rate_limit.py`) plus graceful search fallback so the app remains usable even if LLM capacity is temporarily exhausted.
 - **Top-k vector blind spots on counting/comparison queries:** Vector search alone cannot accurately answer `"how many"` or `"list all"` queries. Routing aggregate/comparison patterns to deterministic SQL queries over `proformas`/`proforma_index` guarantees exact counts and complete citation metadata.
+
+---
+
+## Phase 4 — Frontend Polish, Cold-Start UX & Mobile Responsiveness
+
+### Summary
+Polished the React frontend for public demo visitors, free-tier backend cold starts, privacy transparency, and mobile responsiveness (`< 640px`), and verified the production bundle with `npm run build`.
+
+### Procedure
+1. **Non-Blocking Cold-Start Banner (`frontend/src/App.jsx`, `frontend/src/api.js`):**
+   - Removed the blocking full-screen loading gate so the UI shell renders immediately.
+   - Added `api.health()` startup check (`GET /api/health`): if it takes >3 seconds, displays a dismissible top banner (`"Waking up JDPilot server (free-tier cold start can take ~30–50s on first load)..."`), auto-hides on HTTP 200, and provides a **Retry** button if unreachable.
+2. **Public Demo & Privacy Trust Signals (`App.jsx`, `MatcherTab.jsx`, `AddJdModal.jsx`):**
+   - Added `"Public Demo • Powered by 200 open-source sample JDs"` badge in the header (and a responsive strip on smaller screens).
+   - Added privacy notice (`"Uploaded text is sent to Google Gemini for parsing and is not stored on our servers."`) in both `MatcherTab.jsx` and `AddJdModal.jsx` (and updated `AddJdModal.jsx` file picker to accept `.pdf` and `.txt`).
+   - Added a 1-click **"Load Sample Resume"** button in `MatcherTab.jsx` that pre-fills a realistic SDE/AI-ML sample resume and runs skill extraction immediately.
+3. **JDPilot Onboarding, Verifiable Citations & Fallback UX (`RagChatTab.jsx`):**
+   - Updated the 4 clickable starter prompts to cover count/list (`"How many roles mention Python and SQL?"`), comparison, skills, and role-specific queries.
+   - Ensured citation chips wrap cleanly and display `Company — Role` with click-to-open in JD Explorer.
+   - Added friendly handling for HTTP 429 rate-limit responses and a `"Search Fallback • AI at capacity"` badge when the backend falls back to search-only results.
+4. **Mobile Responsiveness (`< 640px`):**
+   - Made the header and navigation tabs wrap cleanly into a scrollable second row on mobile, prevented horizontal overflow (`overflow-x-hidden`), and made skill inputs, citation chips, and chat composer responsive.
+
+### Challenges & Fixes
+- **Duplicate function signature during refactor in `MatcherTab.jsx`:** Extracting `extractAndSyncSkills` initially left a stale `handleExtractFromResume` line above it; caught immediately during review and cleaned up before running `npm run build`.
+- **Navbar crowding on `< 640px` viewports:** Added responsive `order-*` and `flex-wrap` rules in `App.jsx` so the brand/actions stay on row 1 and the tab bar scrolls cleanly on row 2 without horizontal page overflow.

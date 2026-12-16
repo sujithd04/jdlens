@@ -25,6 +25,12 @@ function getTargetKey(target) {
   return `${target.source || "ras"}::${target.id}`;
 }
 
+const SAMPLE_RESUME_TEXT = `Summary: Software & AI/ML Engineer building scalable backend APIs and RAG pipelines.
+Technical Skills:
+Languages: Python, TypeScript, C++, SQL
+Backend & AI: FastAPI, React, PyTorch, RAG, LangChain, REST APIs
+Cloud & Databases: PostgreSQL, Docker, Kubernetes, AWS, Redis`;
+
 export default function MatcherTab({
   userId = "guest",
   refreshKey,
@@ -220,13 +226,12 @@ export default function MatcherTab({
     }
   };
 
-  const handleExtractFromResume =async () => {
-    if (!resumeText.trim()) return;
+  const extractAndSyncSkills = async (textToExtract) => {
     setExtracting(true);
     setExtractMessage("");
     setError("");
     try {
-      const res = await api.extractSkillsFromText(resumeText);
+      const res = await api.extractSkillsFromText(textToExtract);
       const detected = Array.isArray(res?.detected_skills)
         ? res.detected_skills
         : [];
@@ -251,6 +256,17 @@ export default function MatcherTab({
     } finally {
       setExtracting(false);
     }
+  };
+
+  const handleExtractFromResume = async () => {
+    if (!resumeText.trim()) return;
+    await extractAndSyncSkills(resumeText);
+  };
+
+  const handleLoadSampleResume = async () => {
+    setResumeText(SAMPLE_RESUME_TEXT);
+    setShowResumeBox(true);
+    await extractAndSyncSkills(SAMPLE_RESUME_TEXT);
   };
 
   const handleClearAllSkills = async () => {
@@ -290,18 +306,29 @@ export default function MatcherTab({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowResumeBox((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-              showResumeBox
-                ? "border-cyan-400/60 bg-zinc-800 text-zinc-100"
-                : "border-zinc-700 bg-zinc-950 text-zinc-200 hover:border-zinc-600"
-            }`}
-          >
-            <ClipboardPaste className="h-3.5 w-3.5 text-orange-400" />
-            Paste Technical Skills
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleLoadSampleResume}
+              disabled={extracting}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-medium text-cyan-300 transition hover:bg-cyan-500/20 disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Load Sample Resume
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowResumeBox((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                showResumeBox
+                  ? "border-cyan-400/60 bg-zinc-800 text-zinc-100"
+                  : "border-zinc-700 bg-zinc-950 text-zinc-200 hover:border-zinc-600"
+              }`}
+            >
+              <ClipboardPaste className="h-3.5 w-3.5 text-orange-400" />
+              Paste Technical Skills
+            </button>
+          </div>
         </div>
 
         {showResumeBox && (
@@ -328,7 +355,11 @@ export default function MatcherTab({
               placeholder="Paste your Technical Skills section here (e.g. Languages: C++, Python; Frameworks: React, FastAPI; Tools: Docker, PostgreSQL)..."
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
             />
-            <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-zinc-400">
+                Uploaded text is sent to Google Gemini for parsing and is not stored on our servers.
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -352,13 +383,14 @@ export default function MatcherTab({
                 )}
                 {extracting ? "Extracting..." : "Extract & Sync Skills"}
               </button>
+              </div>
             </div>
           </div>
         )}
 
         {/* Add Skill Input */}
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex w-full sm:w-auto items-center gap-1.5">
             <input
               type="text"
               list="matcher-skill-suggestions"
@@ -371,7 +403,7 @@ export default function MatcherTab({
                 }
               }}
               placeholder="Add skill (e.g. Python, Docker, DSA)..."
-              className="w-64 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
+              className="w-full sm:w-64 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
             />
             <datalist id="matcher-skill-suggestions">
               {availableSkills.map((sk) => (

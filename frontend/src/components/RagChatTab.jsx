@@ -14,10 +14,10 @@ import {
 import { streamChat } from "../api";
 
 const STARTER_PROMPTS = [
-  "Which companies offer >= 20 LPA for AI/ML or GenAI roles?",
-  "Which SDE roles require C++, Python, or distributed systems?",
-  "What CGPA cutoffs and branch rules appear for Quant / HFT roles?",
-  "Which companies mention RAG, LLMs, or LangChain in their JD?",
+  "How many roles mention Python and SQL?",
+  "Compare AI/ML Engineer vs Backend Software Engineer roles and required skills.",
+  "Which roles require Docker, Kubernetes, or PostgreSQL?",
+  "What skills and compensation are listed for Quantitative Developer roles?",
 ];
 
 const FALLBACK_PROFILES = ["SDE", "AI/ML", "Quant", "Core", "Analyst", "Finance", "Other"];
@@ -150,13 +150,21 @@ export default function RagChatTab({
       });
     } catch (err) {
       if (err.name !== "AbortError") {
-        setError(err.message || "Failed to send chat message.");
+        const isRateLimit =
+          err.status === 429 ||
+          /rate limit|daily ai|too many requests/i.test(err.message || "");
+        const friendlyMsg = isRateLimit
+          ? err.message ||
+            "Rate limit reached. Please wait a moment or browse JDs directly in JD Explorer."
+          : err.message || "Failed to send chat message.";
+        setError(friendlyMsg);
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantMsgId
               ? {
                   ...m,
-                  text: m.text || err.message || "Failed to reach RAG backend.",
+                  text: m.text || friendlyMsg,
+                  rateLimited: isRateLimit,
                   isStreaming: false,
                 }
               : m
@@ -189,7 +197,7 @@ export default function RagChatTab({
   };
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-110px)] max-w-5xl flex-col gap-3">
+    <div className="mx-auto flex h-[calc(100vh-145px)] min-h-[420px] max-w-5xl flex-col gap-3 sm:h-[calc(100vh-110px)]">
       {/* Header / Scope Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/90 px-4 py-3">
         <div className="flex items-center gap-2.5">
@@ -304,13 +312,22 @@ export default function RagChatTab({
 
               return (
                 <div key={msg.id} className="flex justify-start">
-                  <div className="flex max-w-[90%] items-start gap-2.5">
+                  <div className="flex max-w-[95%] items-start gap-2.5 sm:max-w-[90%]">
                     <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
                       <Bot className="h-3.5 w-3.5" />
                     </div>
 
                     <div className="min-w-0 flex-1 space-y-2.5 rounded-2xl rounded-tl-sm border border-zinc-800 bg-zinc-950/90 px-4 py-3">
                       <div className="flex flex-wrap items-center gap-2">
+                        {!msg.isStreaming &&
+                          displayText.startsWith(
+                            "JDPilot AI is temporarily at capacity"
+                          ) && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                              <AlertTriangle className="h-3 w-3" />
+                              Search Fallback • AI at capacity
+                            </span>
+                          )}
                         {msg.abstained && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
                             <AlertTriangle className="h-3 w-3" />
@@ -365,7 +382,7 @@ export default function RagChatTab({
                                   })
                                 }
                                 title={cit.snippet || `${cit.company} — ${cit.role}`}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 transition hover:border-cyan-500/50 hover:bg-zinc-800 hover:text-cyan-200"
+                                className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-left text-[11px] text-zinc-300 transition hover:border-cyan-500/50 hover:bg-zinc-800 hover:text-cyan-200"
                               >
                                 <span className="font-mono font-semibold text-cyan-400">
                                   [{cit.index}]
@@ -415,7 +432,7 @@ export default function RagChatTab({
           onKeyDown={handleKeyDown}
           placeholder="Ask JDPilot about roles, compensation, skills, requirements, or compare JDs..."
           disabled={streaming}
-          className="max-h-32 min-h-[38px] flex-1 resize-none rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400 disabled:opacity-60"
+          className="max-h-32 min-h-[38px] min-w-0 flex-1 resize-none rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400 disabled:opacity-60"
         />
         <button
           type="submit"
