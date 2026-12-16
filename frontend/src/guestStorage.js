@@ -4,11 +4,30 @@
 
 export const GUEST_KEYS = {
   VISITOR_ID: "jdlens_visitor_id",
+  INITIALIZED: "jdlens_guest_initialized",
   SKILLS: "jdlens_guest_skills",
   STARS: "jdlens_guest_stars",
   NOTES: "jdlens_guest_notes",
   CUSTOM_JDS: "jdlens_guest_custom_jds",
 };
+
+export const DEFAULT_SAMPLE_SKILLS = [
+  "AWS",
+  "C++",
+  "Docker",
+  "FastAPI",
+  "Kubernetes",
+  "LangChain",
+  "PostgreSQL",
+  "PyTorch",
+  "Python",
+  "RAG",
+  "React",
+  "Redis",
+  "REST APIs",
+  "SQL",
+  "TypeScript",
+];
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -53,13 +72,34 @@ function writeJson(key, value) {
   }
 }
 
+function ensureInitialized() {
+  try {
+    if (localStorage.getItem(GUEST_KEYS.INITIALIZED) === "true") return;
+    localStorage.setItem(GUEST_KEYS.INITIALIZED, "true");
+    if (localStorage.getItem(GUEST_KEYS.SKILLS) === null) {
+      const sortedDefaults = [...DEFAULT_SAMPLE_SKILLS].sort((a, b) =>
+        a.localeCompare(b)
+      );
+      writeJson(GUEST_KEYS.SKILLS, sortedDefaults);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 // --- Skills ---
 export function getGuestSkills() {
+  ensureInitialized();
   const arr = readJson(GUEST_KEYS.SKILLS, []);
   return Array.isArray(arr) ? arr : [];
 }
 
 export function setGuestSkills(skills) {
+  try {
+    localStorage.setItem(GUEST_KEYS.INITIALIZED, "true");
+  } catch {
+    // ignore storage errors
+  }
   const uniqueSorted = Array.from(new Set((skills || []).filter(Boolean))).sort(
     (a, b) => a.localeCompare(b)
   );
@@ -171,6 +211,8 @@ export function clearAllGuestData() {
       }
     }
     keysToRemove.forEach((k) => localStorage.removeItem(k));
+    localStorage.setItem(GUEST_KEYS.INITIALIZED, "true");
+    writeJson(GUEST_KEYS.SKILLS, []);
     const freshVisitorId = generateUuid();
     localStorage.setItem(GUEST_KEYS.VISITOR_ID, freshVisitorId);
   } catch {

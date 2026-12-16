@@ -15,12 +15,12 @@ import { streamChat } from "../api";
 
 const STARTER_PROMPTS = [
   "How many roles mention Python and SQL?",
-  "Compare AI/ML Engineer vs Backend Software Engineer roles and required skills.",
   "Which roles require Docker, Kubernetes, or PostgreSQL?",
-  "What skills and compensation are listed for Quantitative Developer roles?",
+  "What skills and architecture are needed for GenAI and RAG Engineer roles?",
+  "Compare AI/ML Engineer vs Backend Software Engineer roles and compensation.",
 ];
 
-const FALLBACK_PROFILES = ["SDE", "AI/ML", "Quant", "Core", "Analyst", "Finance", "Other"];
+const FALLBACK_PROFILES = ["Software", "AI", "ML", "Data", "Quant & Finance", "Product & Consulting", "Core Engineering"];
 
 function stripAbstainPrefix(text) {
   return String(text || "").replace(/^ABSTAIN:\s*/i, "");
@@ -94,13 +94,18 @@ export default function RagChatTab({
         signal: controller.signal,
         onEvent: (evt) => {
           if (evt.type === "meta") {
+            const isAbstained = Boolean(evt.abstained);
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantMsgId
                   ? {
                       ...m,
-                      citations: Array.isArray(evt.citations) ? evt.citations : [],
-                      abstained: Boolean(evt.abstained),
+                      citations: isAbstained
+                        ? []
+                        : Array.isArray(evt.citations)
+                        ? evt.citations
+                        : [],
+                      abstained: isAbstained,
                       cacheHit: Boolean(evt.cache_hit),
                     }
                   : m
@@ -115,12 +120,18 @@ export default function RagChatTab({
               )
             );
           } else if (evt.type === "done") {
+            const isAbstained = Boolean(evt.abstained);
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantMsgId
                   ? {
                       ...m,
-                      abstained: Boolean(evt.abstained),
+                      citations: isAbstained
+                        ? []
+                        : Array.isArray(evt.citations)
+                        ? evt.citations
+                        : m.citations,
+                      abstained: isAbstained,
                       cacheHit: Boolean(evt.cache_hit),
                       latencyMs: evt.latency_ms ?? null,
                       totalTokens: evt.total_tokens ?? null,
@@ -306,9 +317,13 @@ export default function RagChatTab({
                 );
               }
 
-              const displayText = msg.abstained
+              const isAbstained =
+                Boolean(msg.abstained) ||
+                /don't have enough relevant evidence/i.test(msg.text || "");
+              const displayText = isAbstained
                 ? stripAbstainPrefix(msg.text)
                 : msg.text;
+              const visibleCitations = isAbstained ? [] : msg.citations || [];
 
               return (
                 <div key={msg.id} className="flex justify-start">
@@ -325,13 +340,13 @@ export default function RagChatTab({
                           ) && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
                               <AlertTriangle className="h-3 w-3" />
-                              Search Fallback • AI at capacity
+                              Search Fallback &bull; AI at capacity
                             </span>
                           )}
-                        {msg.abstained && (
+                        {isAbstained && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
                             <AlertTriangle className="h-3 w-3" />
-                            Abstained — insufficient evidence
+                            Abstained &mdash; insufficient evidence
                           </span>
                         )}
                         {!msg.isStreaming && msg.latencyMs != null && (
@@ -340,7 +355,7 @@ export default function RagChatTab({
                               <>
                                 <Zap className="h-2.5 w-2.5 text-emerald-400" />
                                 <span className="text-emerald-300">Cached</span>
-                                <span>·</span>
+                                <span>&middot;</span>
                               </>
                             ) : (
                               <Clock className="h-2.5 w-2.5 text-zinc-500" />
@@ -348,7 +363,7 @@ export default function RagChatTab({
                             <span>{msg.latencyMs} ms</span>
                             {msg.totalTokens > 0 && (
                               <>
-                                <span>·</span>
+                                <span>&middot;</span>
                                 <span>{msg.totalTokens} tok</span>
                               </>
                             )}
@@ -365,13 +380,13 @@ export default function RagChatTab({
                         )}
                       </div>
 
-                      {msg.citations && msg.citations.length > 0 && (
+                      {visibleCitations.length > 0 && (
                         <div className="border-t border-zinc-800/80 pt-2.5">
                           <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                             Citations (click to open in Explorer)
                           </div>
                           <div className="flex flex-wrap gap-1.5">
-                            {msg.citations.map((cit) => (
+                            {visibleCitations.map((cit) => (
                               <button
                                 key={`${cit.index}-${cit.source}-${cit.proforma_id}`}
                                 type="button"
@@ -381,7 +396,7 @@ export default function RagChatTab({
                                     id: cit.proforma_id,
                                   })
                                 }
-                                title={cit.snippet || `${cit.company} — ${cit.role}`}
+                                title={cit.snippet || `${cit.company} - ${cit.role}`}
                                 className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-left text-[11px] text-zinc-300 transition hover:border-cyan-500/50 hover:bg-zinc-800 hover:text-cyan-200"
                               >
                                 <span className="font-mono font-semibold text-cyan-400">
@@ -392,7 +407,7 @@ export default function RagChatTab({
                                 </span>
                                 {cit.role && (
                                   <span className="max-w-[160px] truncate text-zinc-400">
-                                    — {cit.role}
+                                    &mdash; {cit.role}
                                   </span>
                                 )}
                                 <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">

@@ -12,6 +12,8 @@ from ..services.skills import CANONICAL_SKILL_MAP, classify_profile, extract_ski
 
 router = APIRouter(prefix="/api/proformas", tags=["Proformas"])
 
+_RAS_LIST_CACHE: list[dict] | None = None
+
 
 class TrackingUpdate(BaseModel):
     status: str = "unreviewed"
@@ -55,17 +57,17 @@ _MONEY_UNIT_TAIL = (
     r"per\s+annum|p\.a\.|/\s*annum|per\s+month|pm|/\s*month))?"
 )
 _MONEY_NUM_PAT = (
-    rf"(?:₹|rs\.?|inr|usd|\$|€|£)?\s*\d[\d,]*(?:\.\d+)?{_MONEY_UNIT_TAIL}"
+    rf"(?:\u20b9|rs\.?|inr|usd|\$|\u20ac|\u00a3)?\s*\d[\d,]*(?:\.\d+)?{_MONEY_UNIT_TAIL}"
 )
 
 _CTC_RE = re.compile(
     rf"\b(?:annual\s+|total\s+)?(?:t?ctc|cost\s+to\s+company|total\s+package|compensation|package|stipend)"
-    rf"\s*(?:is|of|:|-|–)?\s*({_MONEY_NUM_PAT})",
+    rf"\s*(?:is|of|:|-|\u2013)?\s*({_MONEY_NUM_PAT})",
     re.IGNORECASE,
 )
 
 _ANY_MONEY_RE = re.compile(
-    rf"(?:₹|rs\.?|inr|usd|\$|€|£)\s*\d[\d,]*(?:\.\d+)?{_MONEY_UNIT_TAIL}"
+    rf"(?:\u20b9|rs\.?|inr|usd|\$|\u20ac|\u00a3)\s*\d[\d,]*(?:\.\d+)?{_MONEY_UNIT_TAIL}"
     rf"|\b\d+(?:\.\d+)?\s*(?:lpa|lakhs?\s+per\s+annum|lacs?\s+p\.a\.|lakhs?|lacs?|crores?)\b",
     re.IGNORECASE,
 )
@@ -75,25 +77,25 @@ _BASE_SALARY_RE = re.compile(
     r"(?:"
     r"(?:base|fixed|take[- ]?home|in[- ]?hand|gross)\s+(?:salary|pay|ctc|component|package)"
     r"|(?:take[- ]?home|in[- ]?hand)"
-    r"|(?:base|fixed|gross)\s*[:\-–]"
+    r"|(?:base|fixed|gross)\s*[:\-\u2013]"
     r")"
-    rf"\s*(?:is|of|:|-|–)?\s*({_MONEY_NUM_PAT})",
+    rf"\s*(?:is|of|:|-|\u2013)?\s*({_MONEY_NUM_PAT})",
     re.IGNORECASE,
 )
 
 _LOCATION_RE = re.compile(
-    r"(?:^|\n)\s*(?:tentative\s+)?(?:job\s+|work\s+|posting\s+)?location(?:s)?\s*[:\-–]\s*([^\n\r|;]+)",
+    r"(?:^|\n)\s*(?:tentative\s+)?(?:job\s+|work\s+|posting\s+)?location(?:s)?\s*[:\-\u2013]\s*([^\n\r|;]+)",
     re.IGNORECASE,
 )
 
 _LOCATION_INLINE_RE = re.compile(
-    r"\b(?:tentative\s+)?(?:job\s+|work\s+|posting\s+)?location(?:s)?\s*[:\-–]\s*([^\n\r|;]+)",
+    r"\b(?:tentative\s+)?(?:job\s+|work\s+|posting\s+)?location(?:s)?\s*[:\-\u2013]\s*([^\n\r|;]+)",
     re.IGNORECASE,
 )
 
 _JOINING_RE = re.compile(
     r"\b(?:tentative\s+|expected\s+)?(?:date\s+of\s+joining|joining\s+(?:date|timeline|month|schedule|period)|doj|joining(?!\s*bonus))"
-    r"\s*[:\-–]\s*([^\n\r.;|]+)",
+    r"\s*[:\-\u2013]\s*([^\n\r.;|]+)",
     re.IGNORECASE,
 )
 
@@ -113,14 +115,14 @@ def _format_money_value(val: object) -> str:
     if not cleaned:
         return ""
     if re.fullmatch(
-        r"(?:₹|rs\.?|inr)?\s*0+(?:\.0+)?(?:\s*(?:lpa|lakhs?|lacs?|k))?",
+        r"(?:\u20b9|rs\.?|inr)?\s*0+(?:\.0+)?(?:\s*(?:lpa|lakhs?|lacs?|k))?",
         cleaned,
         re.IGNORECASE,
     ):
         return ""
 
     pure_num = re.fullmatch(
-        r"(?:(?:₹|rs\.?|inr)\s*)?(\d[\d,]*(?:\.\d+)?)",
+        r"(?:(?:\u20b9|rs\.?|inr)\s*)?(\d[\d,]*(?:\.\d+)?)",
         cleaned,
         re.IGNORECASE,
     )
@@ -138,11 +140,11 @@ def _format_money_value(val: object) -> str:
                 if lakhs.is_integer()
                 else f"{lakhs:.2f}".rstrip("0").rstrip(".")
             )
-            return f"₹{lpa} LPA"
+            return f"\u20b9{lpa} LPA"
         if num >= 1000:
             if num.is_integer():
-                return f"₹{int(num):,}"
-            return f"₹{num:,.2f}".rstrip("0").rstrip(".")
+                return f"\u20b9{int(num):,}"
+            return f"\u20b9{num:,.2f}".rstrip("0").rstrip(".")
     return cleaned
 
 
@@ -252,6 +254,46 @@ def extract_header_fields(row: dict) -> dict[str, str]:
     }
 
 
+def _get_ras_list_cache(db: psycopg.Connection) -> list[dict]:
+    """Loads and caches slim list-view metadata once so /api/proformas never transfers full JD blobs."""
+    global _RAS_LIST_CACHE
+    if _RAS_LIST_CACHE is not None:
+        return _RAS_LIST_CACHE
+
+    rows = db.execute("""
+        SELECT p.id, p.company_name, p.role, p.profile, p.package_info, p.raw_json, p.clean_text,
+               CASE WHEN TRIM(COALESCE(p.drive_jd_text, '')) != '' THEN 1 ELSE 0 END AS has_drive_jd,
+               COALESCE(pi.profile_category, 'Other') AS profile_category,
+               COALESCE(pi.sub_profile, 'General') AS sub_profile,
+               COALESCE(pi.skills_json, '[]') AS skills_json
+        FROM proformas p
+        LEFT JOIN proforma_index pi ON p.id = pi.proforma_id
+        ORDER BY p.id DESC
+    """).fetchall()
+
+    cached_items: list[dict] = []
+    for r in rows:
+        hdr = extract_header_fields(r)
+        cached_items.append({
+            "source": "ras",
+            "id": r["id"],
+            "company_name": r["company_name"] or "",
+            "role": r["role"] or "",
+            "profile": r["profile"] or "",
+            "profile_category": r["profile_category"],
+            "sub_profile": r["sub_profile"],
+            "package_info": r["package_info"] or "",
+            "ctc": hdr.get("ctc", ""),
+            "location": hdr.get("location", ""),
+            "has_drive_jd": bool(r["has_drive_jd"]),
+            "skills": _parse_skills_json(r["skills_json"]),
+        })
+
+    if cached_items:
+        _RAS_LIST_CACHE = cached_items
+    return cached_items
+
+
 @router.get("")
 def list_proformas(
     q: Optional[str] = Query(default=None, description="Keyword or FTS query"),
@@ -319,7 +361,7 @@ def list_proformas(
 
     results = []
 
-    if include_custom:
+    if include_custom and uid != 0:
         custom_where = ["user_id = %s"]
         custom_params: list = [uid]
         if q_clean:
@@ -349,6 +391,7 @@ def list_proformas(
                 row_skills = _parse_skills_json(cr["skills_json"])
                 if required_skills and not required_skills.issubset(set(row_skills)):
                     continue
+                hdr = extract_header_fields({"package_info": cr["package_info"]})
                 results.append({
                     "source": "custom",
                     "id": cr["id"],
@@ -358,6 +401,8 @@ def list_proformas(
                     "profile_category": cr["profile_category"],
                     "sub_profile": cr["sub_profile"],
                     "package_info": cr["package_info"],
+                    "ctc": hdr.get("ctc", ""),
+                    "location": hdr.get("location", ""),
                     "has_drive_jd": False,
                     "skills": row_skills,
                     "status": "interested",
@@ -365,80 +410,45 @@ def list_proformas(
                     "has_notes": False,
                 })
 
-    ras_where = []
-    ras_params: list = [uid]
-    if has_profile_filter:
-        ras_where.append("COALESCE(pi.profile_category, 'Other') = %s")
-        ras_params.append(profile_filter)
-    if has_sub_filter:
-        ras_where.append("COALESCE(pi.sub_profile, 'General') = %s")
-        ras_params.append(sub_filter)
-    if status_filter:
-        ras_where.append("COALESCE(t.status, 'unreviewed') = %s")
-        ras_params.append(status_filter)
-    if starred_only:
-        ras_where.append("COALESCE(t.is_starred, 0) = 1")
+    tracking_map: dict[int, dict] = {}
+    if uid != 0:
+        t_rows = db.execute(
+            "SELECT proforma_id, status, is_starred, notes FROM user_tracking WHERE user_id = %s",
+            (uid,),
+        ).fetchall()
+        for tr in t_rows:
+            tracking_map[tr["proforma_id"]] = tr
 
-    ras_sql = """
-        SELECT p.id, p.company_name, p.role, p.profile, p.package_info,
-               CASE WHEN TRIM(COALESCE(p.drive_jd_text, '')) != '' THEN 1 ELSE 0 END AS has_drive_jd,
-               COALESCE(pi.profile_category, 'Other') AS profile_category,
-               COALESCE(pi.sub_profile, 'General') AS sub_profile,
-               COALESCE(pi.skills_json, '[]') AS skills_json,
-               COALESCE(t.status, 'unreviewed') AS status,
-               COALESCE(t.is_starred, 0) AS is_starred,
-               CASE WHEN TRIM(COALESCE(t.notes, '')) != '' THEN 1 ELSE 0 END AS has_notes
-        FROM proformas p
-        LEFT JOIN proforma_index pi ON p.id = pi.proforma_id
-        LEFT JOIN user_tracking t ON p.id = t.proforma_id AND t.user_id = %s
-    """
-    if ras_where:
-        ras_sql += " WHERE " + " AND ".join(ras_where)
-    ras_sql += " ORDER BY p.id DESC"
+    for base_item in _get_ras_list_cache(db):
+        pid = base_item["id"]
+        if matched_ids is not None and pid not in matched_ids:
+            continue
+        if has_profile_filter and base_item["profile_category"] != profile_filter:
+            continue
+        if has_sub_filter and base_item["sub_profile"] != sub_filter:
+            continue
+        if required_skills and not required_skills.issubset(set(base_item["skills"])):
+            continue
 
-    for r in db.execute(ras_sql, ras_params).fetchall():
-        if matched_ids is not None and r["id"] not in matched_ids:
+        tr = tracking_map.get(pid)
+        item_status = (tr["status"] if tr and tr.get("status") else "unreviewed")
+        item_starred = bool(tr["is_starred"]) if tr else False
+        item_notes = bool((tr.get("notes") or "").strip()) if tr else False
+
+        if status_filter and item_status != status_filter:
             continue
-        row_skills = _parse_skills_json(r["skills_json"])
-        if required_skills and not required_skills.issubset(set(row_skills)):
+        if starred_only and not item_starred:
             continue
+
         results.append({
-            "source": "ras",
-            "id": r["id"],
-            "company_name": r["company_name"] or "",
-            "role": r["role"] or "",
-            "profile": r["profile"] or "",
-            "profile_category": r["profile_category"],
-            "sub_profile": r["sub_profile"],
-            "package_info": r["package_info"] or "",
-            "has_drive_jd": bool(r["has_drive_jd"]),
-            "skills": row_skills,
-            "status": r["status"],
-            "is_starred": bool(r["is_starred"]),
-            "has_notes": bool(r["has_notes"]),
+            **base_item,
+            "status": item_status,
+            "is_starred": item_starred,
+            "has_notes": item_notes,
         })
 
     total_count = len(results)
     paged = results[offset : offset + limit]
-
-    ras_paged_ids = [item["id"] for item in paged if item["source"] == "ras"]
-    ras_headers: dict[int, dict[str, str]] = {}
-    if ras_paged_ids:
-        placeholders = ",".join(["%s"] * len(ras_paged_ids))
-        hdr_rows = db.execute(
-            f"SELECT id, raw_json, package_info, clean_text FROM proformas WHERE id IN ({placeholders})",
-            ras_paged_ids,
-        ).fetchall()
-        for hr in hdr_rows:
-            ras_headers[hr["id"]] = extract_header_fields(hr)
-
-    for item in paged:
-        if item["source"] == "ras":
-            hdr = ras_headers.get(item["id"], {})
-        else:
-            hdr = extract_header_fields({"package_info": item["package_info"]})
-        item["ctc"] = hdr.get("ctc", "")
-        item["location"] = hdr.get("location", "")
 
     return {
         "total_count": total_count,

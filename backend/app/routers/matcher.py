@@ -130,6 +130,7 @@ def check_match(
     )
     user_set = _normalize_user_skills(payload.user_skills)
     match_pct, matched_skills, missing_skills = _score_skills(required_skills, user_set)
+    total_req = len(set(required_skills))
 
     gap_snippets = {
         skill: find_skill_snippet(full_text, skill, max_len=220)
@@ -143,10 +144,11 @@ def check_match(
         "role": row["role"] or "",
         "profile_category": row["profile_category"],
         "sub_profile": row["sub_profile"],
+        "is_scored": total_req > 0,
         "match_pct": match_pct,
         "matched_skills": matched_skills,
         "missing_skills": missing_skills,
-        "total_required": len(set(required_skills)),
+        "total_required": total_req,
         "gap_snippets": gap_snippets,
     }
 
@@ -190,7 +192,7 @@ def rank_proformas(
         ras_sql += " WHERE " + " AND ".join(ras_where)
 
     custom_rows = []
-    if not payload.starred_only:
+    if not payload.starred_only and uid != 0:
         custom_where = ["user_id = %s", "visitor_id = %s"]
         custom_params: list = [uid, visitor_id]
         if has_profile_filter:
@@ -218,6 +220,7 @@ def rank_proformas(
         for r in rows:
             req_skills = _parse_skills_json(r["skills_json"])
             match_pct, matched, missing = _score_skills(req_skills, user_set)
+            total_req = len(set(req_skills))
             candidates.append({
                 "source": source_name,
                 "id": r["id"],
@@ -228,8 +231,9 @@ def rank_proformas(
                 "sub_profile": r["sub_profile"],
                 "package_info": r["package_info"] or "",
                 "is_starred": bool(r["is_starred"]) if source_name == "ras" else False,
+                "is_scored": total_req > 0,
                 "match_pct": match_pct,
-                "total_required": len(set(req_skills)),
+                "total_required": total_req,
                 "matched_count": len(matched),
                 "missing_count": len(missing),
                 "matched_skills": matched,
@@ -238,6 +242,7 @@ def rank_proformas(
 
     candidates.sort(
         key=lambda item: (
+            0 if item["total_required"] > 0 else 1,
             -item["match_pct"],
             -item["matched_count"],
             item["missing_count"],

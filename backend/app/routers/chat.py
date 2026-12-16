@@ -8,22 +8,26 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from google.genai import types
-from pgvector import Vector
 from pydantic import BaseModel
 
 from ..auth import get_current_user
 from ..db import get_connection
 from ..rate_limit import enforce_llm_rate_limit
-from ..services.rag import build_fts_tsquery, embed_query, get_genai_client, retrieve_chunks
+from ..services.rag import build_fts_tsquery, get_genai_client, retrieve_chunks
+from ..services.skills import CANONICAL_SKILL_MAP
 
 router = APIRouter(prefix="/api/chat", tags=["Chat"])
 
 MAX_QUERY_CHARS = 600
 
 AGGREGATE_QUERY_RE = re.compile(
-    r"\b(?:how\s+many|count|total\s+number|list\s+all|show\s+all|compare|comparison)\b",
+    r"\b(?:how\s+many|count|total\s+number|list\s+all|show\s+all|compare|comparison)\b"
+    r"|\b(?:which|what|find|show|list)\s+(?:roles|jobs|jds|positions|companies)\s+"
+    r"(?:require|mention|use|need|include|have|involve|ask\s+for|list|cover)\b",
     re.IGNORECASE,
 )
+
+_SORTED_CANONICAL_KEYS = sorted(CANONICAL_SKILL_MAP.keys(), key=len, reverse=True)
 
 SYSTEM_PROMPT = """You are JDPilot, a read-only, grounded job description intelligence assistant over indexed sample/open-source job descriptions and a user's private job descriptions.
 
@@ -57,7 +61,26 @@ def _make_snippet(content: str, max_len: int = 220) -> str:
     body = " ".join(body.split())
     if len(body) <= max_len:
         return body
-    return body[: max_len - 1].rstrip() + "…"
+    return body[: max_len - 1].rstrip() + "\u2026"
+
+
+def _extract_query_skills(raw_query: str) -> list[str]:
+    q_low = (raw_query or "").lower()
+    found: list[str] = []
+    seen: set[str] = set()
+    for key in _SORTED_CANONICAL_KEYS:
+        if len(key) <= 1 and key not in {"c", "r"}:
+            continue
+        if key in {"c", "r"}:
+            pat = rf"(?<![a-z0-9+#.]){re.escape(key)}(?![a-z0-9+#.])"
+        else:
+            pat = rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])"
+        if re.search(pat, q_low):
+            canonical = CANONICAL_SKILL_MAP[key]
+            if canonical not in seen:
+                seen.add(canonical)
+                found.append(canonical)
+    return found
 
 
 def _log_rag_event(
@@ -116,11 +139,10 @@ def _is_aggregate_query(query: str) -> bool:
 def _run_aggregate_sql_route(
     conn: Any, raw_query: str, profile_filter: str
 ) -> tuple[str, list[dict[str, Any]]]:
-    """Deterministic SQL aggregation/listing/comparison over proformas & proforma_index."""
-    terms, symbol_patterns = build_fts_tsquery(raw_query)
-    # Remove aggregate filler words from search terms
-    agg_stop = {"many", "count", "total", "number", "list", "show", "compare", "comparison", "all"}
-    filter_terms = [t for t in terms if t not in agg_stop and re.fullmatch(r"[a-z0-9]+", t)]
+    """Deterministic SQL aggregation/listing/skill-filter over proformas & proforma_index."""
+    detected_skills = _extract_query_skills(raw_query)
+    use_or_logic = bool(re.search(r"\bor\b", raw_query or "", re.IGNORECASE))
+    combinator = " OR " if use_or_logic else " AND "
 
     where_clauses: list[str] = []
     params: list[Any] = []
@@ -129,18 +151,41 @@ def _run_aggregate_sql_route(
         where_clauses.append("COALESCE(pi.profile_category, 'Other') = %s")
         params.append(profile_filter)
 
-    if filter_terms or symbol_patterns:
-        or_parts: list[str] = []
-        for t in filter_terms[:6]:
-            like_pat = f"%{t}%"
-            or_parts.append(
-                "(p.company_name ILIKE %s OR p.role ILIKE %s OR p.clean_text ILIKE %s OR COALESCE(pi.skills_json, '') ILIKE %s)"
+    if detected_skills:
+        skill_clauses: list[str] = []
+        for sk in detected_skills[:8]:
+            json_pat = f'%"{sk}"%'
+            text_pat = f"%{sk}%"
+            skill_clauses.append(
+                "(COALESCE(pi.skills_json, '') ILIKE %s OR p.clean_text ILIKE %s OR p.role ILIKE %s)"
             )
-            params.extend([like_pat, like_pat, like_pat, like_pat])
-        for pat in symbol_patterns[:3]:
-            or_parts.append("(p.clean_text ILIKE %s OR p.role ILIKE %s)")
-            params.extend([pat, pat])
-        where_clauses.append("(" + " OR ".join(or_parts) + ")")
+            params.extend([json_pat, text_pat, text_pat])
+        where_clauses.append("(" + combinator.join(skill_clauses) + ")")
+    else:
+        terms, symbol_patterns = build_fts_tsquery(raw_query)
+        agg_stop = {
+            "many", "count", "total", "number", "list", "show", "compare",
+            "comparison", "all", "which", "what", "find", "roles", "role",
+            "jobs", "job", "jds", "jd", "positions", "companies", "require",
+            "requires", "requiring", "mention", "mentions", "mentioning",
+            "use", "using", "need", "needs", "include", "including", "have",
+            "involve", "ask", "cover", "indexed", "database", "there",
+        }
+        filter_terms = [
+            t for t in terms if t not in agg_stop and re.fullmatch(r"[a-z0-9]+", t)
+        ]
+        if filter_terms or symbol_patterns:
+            term_clauses: list[str] = []
+            for t in filter_terms[:6]:
+                like_pat = f"%{t}%"
+                term_clauses.append(
+                    "(p.company_name ILIKE %s OR p.role ILIKE %s OR p.clean_text ILIKE %s OR COALESCE(pi.skills_json, '') ILIKE %s)"
+                )
+                params.extend([like_pat, like_pat, like_pat, like_pat])
+            for pat in symbol_patterns[:3]:
+                term_clauses.append("(p.clean_text ILIKE %s OR p.role ILIKE %s)")
+                params.extend([pat, pat])
+            where_clauses.append("(" + combinator.join(term_clauses) + ")")
 
     where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
 
@@ -176,19 +221,20 @@ def _run_aggregate_sql_route(
         LEFT JOIN proforma_index pi ON p.id = pi.proforma_id
         {where_sql}
         ORDER BY p.id ASC
-        LIMIT 12
+        LIMIT 10
         """,
         params,
     ).fetchall()
 
     if total_count == 0:
-        return (
-            "No indexed job descriptions matched those criteria in the database.",
-            [],
-        )
+        return (ABSTAIN_MESSAGE, [])
 
     citations: list[dict[str, Any]] = []
     lines: list[str] = [f"**Total matching indexed JDs:** {total_count}"]
+
+    if detected_skills:
+        join_word = " OR " if use_or_logic else " AND "
+        lines.append(f"**Matched skill filter:** {join_word.join(detected_skills)}")
 
     if cat_rows:
         breakdown = ", ".join(f"{r['category']}: {r['cnt']}" for r in cat_rows)
@@ -198,12 +244,21 @@ def _run_aggregate_sql_route(
     lines.append("")
     lines.append("**Matching JDs (comparison & details):**" if is_compare else "**Matching JDs:**")
 
+    detected_lower = {s.lower(): s for s in detected_skills}
     for idx, r in enumerate(sample_rows, start=1):
         try:
             skills_list = json.loads(r["skills_json"] or "[]")
         except json.JSONDecodeError:
             skills_list = []
-        skills_preview = ", ".join(skills_list[:6]) if skills_list else "Not extracted"
+
+        if detected_lower:
+            matched_in_row = [s for s in skills_list if s.lower() in detected_lower]
+            others = [s for s in skills_list if s.lower() not in detected_lower]
+            ordered_skills = matched_in_row + others
+        else:
+            ordered_skills = skills_list
+
+        skills_preview = ", ".join(ordered_skills[:6]) if ordered_skills else "Not extracted"
         pkg = (r["package_info"] or "").strip() or "Not specified"
         company = (r["company_name"] or "").strip()
         role = (r["role"] or "").strip()
@@ -224,7 +279,7 @@ def _run_aggregate_sql_route(
             }
         )
         lines.append(
-            f"- [{idx}] **{company}** — {role} ({profile}) | Compensation: {pkg} | Skills: {skills_preview}"
+            f"- [{idx}] **{company}** \u2014 {role} ({profile}) | Compensation: {pkg} | Skills: {skills_preview}"
         )
 
     if total_count > len(sample_rows):
@@ -236,7 +291,7 @@ def _run_aggregate_sql_route(
 def _format_fallback_search_answer(citations: list[dict[str, Any]]) -> str:
     header = "JDPilot AI is temporarily at capacity; showing matching JDs from search instead.\n\n"
     items = [
-        f"- [{c['index']}] **{c['company']}** — {c['role']} ({c['profile']}): {c['snippet']}"
+        f"- [{c['index']}] **{c['company']}** \u2014 {c['role']} ({c['profile']}): {c['snippet']}"
         for c in citations
     ]
     return header + "\n".join(items)
@@ -282,11 +337,14 @@ def stream_chat(
             conn.close()
 
         if cached:
-            try:
-                citations = json.loads(cached["citations_json"] or "[]")
-            except json.JSONDecodeError:
-                citations = []
             abstained = bool(cached["abstained"])
+            if abstained:
+                citations = []
+            else:
+                try:
+                    citations = json.loads(cached["citations_json"] or "[]")
+                except json.JSONDecodeError:
+                    citations = []
             route = cached["route"] or "rag"
             latency_ms = int((time.perf_counter() - t0) * 1000)
 
@@ -325,11 +383,12 @@ def stream_chat(
                     "total_tokens": 0,
                     "abstained": abstained,
                     "cache_hit": True,
+                    "citations": citations,
                 }
             )
             return
 
-        # 1b. Deterministic SQL aggregate / listing / comparison route
+        # 1b. Deterministic SQL aggregate / listing / skill-filter route
         if _is_aggregate_query(raw_query):
             try:
                 conn = get_connection()
@@ -379,6 +438,7 @@ def stream_chat(
                     "total_tokens": 0,
                     "abstained": abstained,
                     "cache_hit": False,
+                    "citations": sql_citations,
                 }
             )
             return
@@ -467,6 +527,7 @@ def stream_chat(
                     "total_tokens": 0,
                     "abstained": True,
                     "cache_hit": False,
+                    "citations": [],
                 }
             )
             return
@@ -560,7 +621,11 @@ def stream_chat(
         if total_tokens == 0 and (prompt_tokens or completion_tokens):
             total_tokens = prompt_tokens + completion_tokens
 
-        abstained = (full_answer.upper().startswith("ABSTAIN:") or "don't have enough relevant evidence" in full_answer.lower())
+        abstained = (
+            full_answer.upper().startswith("ABSTAIN:")
+            or "don't have enough relevant evidence" in full_answer.lower()
+        )
+        final_citations = [] if abstained else citations
         estimated_cost_usd = round(
             (prompt_tokens * 0.075 + completion_tokens * 0.30) / 1_000_000,
             8,
@@ -590,7 +655,7 @@ def stream_chat(
                         uid,
                         raw_query,
                         full_answer,
-                        json.dumps(citations, ensure_ascii=False),
+                        json.dumps(final_citations, ensure_ascii=False),
                         abstained,
                         "rag",
                     ),
@@ -613,7 +678,7 @@ def stream_chat(
             latency_ms=latency_ms,
             top_similarity=top_similarity,
             retrieved_count=len(rows),
-            citations=citations,
+            citations=final_citations,
         )
 
         yield _sse(
@@ -623,6 +688,7 @@ def stream_chat(
                 "total_tokens": total_tokens,
                 "abstained": abstained,
                 "cache_hit": False,
+                "citations": final_citations,
             }
         )
 

@@ -50,21 +50,20 @@ export default function MatcherTab({
 }) {
   const textStorageKey = `jdlens_u${userId}_resume_skills_text`;
 
-  // Single Skill Editor state
   const [skillInput, setSkillInput] = useState("");
-  const [addingSkill, setAddingSkill] = useState(false);
+  const [addingSkill] = useState(false);
   const [showResumeBox, setShowResumeBox] = useState(false);
   const [resumeText, setResumeText] = useState(() => {
     try {
-      return localStorage.getItem(textStorageKey) || "";
+      const saved = localStorage.getItem(textStorageKey);
+      return saved !== null ? saved : SAMPLE_RESUME_TEXT;
     } catch {
-      return "";
+      return SAMPLE_RESUME_TEXT;
     }
   });
   const [extracting, setExtracting] = useState(false);
   const [extractMessage, setExtractMessage] = useState("");
 
-  // Leaderboard state (with All / Starred filter)
   const [profile, setProfile] = useState("All");
   const [subProfile, setSubProfile] = useState("All");
   const [starredOnly, setStarredOnly] = useState(false);
@@ -72,7 +71,6 @@ export default function MatcherTab({
   const [totalConsidered, setTotalConsidered] = useState(0);
   const [rankLoading, setRankLoading] = useState(false);
 
-  // Single-Select Match Inspector state
   const pendingInitialRef = useRef(
     Boolean(initialTargetTrigger > 0 && initialTarget)
   );
@@ -86,7 +84,6 @@ export default function MatcherTab({
   const [expandedGaps, setExpandedGaps] = useState({});
   const [error, setError] = useState("");
 
-  // Persist pasted technical skills per user
   useEffect(() => {
     try {
       localStorage.setItem(textStorageKey, resumeText);
@@ -95,7 +92,6 @@ export default function MatcherTab({
     }
   }, [textStorageKey, resumeText]);
 
-  // Accept incoming target from Explorer's "Check Skill Match" button
   useEffect(() => {
     if (initialTargetTrigger > 0 && initialTarget) {
       pendingInitialRef.current = true;
@@ -106,7 +102,6 @@ export default function MatcherTab({
     }
   }, [initialTarget, initialTargetTrigger]);
 
-  // Rank leaderboard whenever skills, profile, subProfile, or All/Starred change
   useEffect(() => {
     let cancelled = false;
     const runRank = async () => {
@@ -127,7 +122,6 @@ export default function MatcherTab({
           is_starred: it.source === "ras" ? starSet.has(Number(it.id)) : false,
         }));
 
-        // Merge local guest custom JDs
         const userSet = new Set(knownSkills.map((s) => s.toLowerCase()));
         const customScored = getGuestCustomJds()
           .filter((cj) => {
@@ -146,9 +140,11 @@ export default function MatcherTab({
               company_name: cj.company_name,
               role: cj.role,
               profile: cj.profile_category || "Custom",
+              profile_category: cj.profile_category || "Other",
               sub_profile: cj.sub_profile || "Custom",
               package_info: cj.package_info || "",
               is_starred: false,
+              is_scored: req.length > 0,
               match_pct: pct,
               matched_count: matched.length,
               missing_count: missing.length,
@@ -160,7 +156,15 @@ export default function MatcherTab({
         if (starredOnly) {
           items = items.filter((it) => it.is_starred);
         }
-        items.sort((a, b) => (b.match_pct || 0) - (a.match_pct || 0));
+        items.sort((a, b) => {
+          const aScored = (a.total_required || 0) > 0 ? 0 : 1;
+          const bScored = (b.total_required || 0) > 0 ? 0 : 1;
+          if (aScored !== bScored) return aScored - bScored;
+          if ((b.match_pct || 0) !== (a.match_pct || 0)) {
+            return (b.match_pct || 0) - (a.match_pct || 0);
+          }
+          return (b.matched_count || 0) - (a.matched_count || 0);
+        });
         items = items.slice(0, 50);
 
         setRankedItems(items);
@@ -199,7 +203,6 @@ export default function MatcherTab({
     };
   }, [knownSkills, profile, subProfile, starredOnly, refreshKey]);
 
-  // Inspect the single selected proforma
   useEffect(() => {
     if (!selectedTarget) {
       setInspectResult(null);
@@ -225,8 +228,10 @@ export default function MatcherTab({
               id: cj.id,
               company_name: cj.company_name,
               role: cj.role,
-              profile: cj.profile_category || "Custom",
+              profile_category: cj.profile_category || "Other",
+              sub_profile: cj.sub_profile || "Custom",
               package_info: cj.package_info || "",
+              is_scored: req.length > 0,
               match_pct: pct,
               total_required: req.length,
               matched_skills: matched,
@@ -296,7 +301,7 @@ export default function MatcherTab({
         );
       } else {
         setExtractMessage(
-          "No catalog skills matched that text — you can still add custom chips below."
+          "No catalog skills matched that text \u2014 you can still add custom chips below."
         );
       }
     } catch (err) {
@@ -402,29 +407,29 @@ export default function MatcherTab({
                 Uploaded text is sent to Google Gemini for parsing and is not stored on our servers.
               </span>
               <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setResumeText("");
-                  setExtractMessage("");
-                }}
-                className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                onClick={handleExtractFromResume}
-                disabled={extracting || !resumeText.trim()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-orange-400 disabled:opacity-50"
-              >
-                {extracting ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Sparkles className="h-3.5 w-3.5" />
-                )}
-                {extracting ? "Extracting..." : "Extract & Sync Skills"}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResumeText("");
+                    setExtractMessage("");
+                  }}
+                  className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExtractFromResume}
+                  disabled={extracting || !resumeText.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-orange-400 disabled:opacity-50"
+                >
+                  {extracting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  {extracting ? "Extracting..." : "Extract & Sync Skills"}
+                </button>
               </div>
             </div>
           </div>
@@ -472,7 +477,7 @@ export default function MatcherTab({
         <div className="mt-3 flex flex-wrap gap-1.5">
           {knownSkills.length === 0 ? (
             <span className="text-xs text-zinc-400">
-              No skills added yet — type a skill above or paste your Technical Skills section to begin matching.
+              No skills added yet &mdash; type a skill above or click Load Sample Resume to begin matching.
             </span>
           ) : (
             <>
@@ -524,7 +529,6 @@ export default function MatcherTab({
             </div>
 
             <div className="flex items-center gap-2.5">
-              {/* All / Starred Filter Toggle */}
               <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-[11px]">
                 <button
                   type="button"
@@ -588,6 +592,7 @@ export default function MatcherTab({
               rankedItems.map((item, idx) => {
                 const key = `${item.source || "ras"}::${item.id}`;
                 const isSelected = key === selectedKey;
+                const isScored = (item.total_required || 0) > 0;
                 const tone = getMatchTone(item.match_pct);
                 return (
                   <button
@@ -630,32 +635,44 @@ export default function MatcherTab({
                         </p>
                       </div>
 
-                      <span
-                        className={`shrink-0 rounded-md border px-2 py-0.5 font-mono text-xs font-bold tabular-nums ${tone.badge}`}
-                      >
-                        {item.match_pct}%
-                      </span>
+                      {isScored ? (
+                        <span
+                          className={`shrink-0 rounded-md border px-2 py-0.5 font-mono text-xs font-bold tabular-nums ${tone.badge}`}
+                        >
+                          {item.match_pct}%
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-400">
+                          Not scored
+                        </span>
+                      )}
                     </div>
 
-                    <div className="mt-2.5 flex items-center gap-3">
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">
-                        <div
-                          className={`h-full rounded-full transition-all ${tone.bar}`}
-                          style={{
-                            width: `${Math.min(100, Math.max(0, item.match_pct))}%`,
-                          }}
-                        />
+                    {isScored ? (
+                      <div className="mt-2.5 flex items-center gap-3">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">
+                          <div
+                            className={`h-full rounded-full transition-all ${tone.bar}`}
+                            style={{
+                              width: `${Math.min(100, Math.max(0, item.match_pct))}%`,
+                            }}
+                          />
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] text-zinc-400 tabular-nums">
+                          <span className="text-emerald-400">
+                            {item.matched_count}
+                          </span>
+                          /{item.total_required} hit &middot;{" "}
+                          <span className="text-rose-400">
+                            {item.missing_count} gap
+                          </span>
+                        </span>
                       </div>
-                      <span className="shrink-0 font-mono text-[11px] text-zinc-400 tabular-nums">
-                        <span className="text-emerald-400">
-                          {item.matched_count}
-                        </span>
-                        /{item.total_required} hit ·{" "}
-                        <span className="text-rose-400">
-                          {item.missing_count} gap
-                        </span>
-                      </span>
-                    </div>
+                    ) : (
+                      <div className="mt-2 text-[11px] text-zinc-500">
+                        No catalog skills extracted for this JD
+                      </div>
+                    )}
                   </button>
                 );
               })
@@ -692,10 +709,10 @@ export default function MatcherTab({
             </div>
           ) : (
             (() => {
+              const isScored = (inspectResult.total_required || 0) > 0;
               const tone = getMatchTone(inspectResult.match_pct ?? 0);
               return (
                 <div className="mt-4 max-h-[620px] space-y-5 overflow-y-auto pr-1">
-                  {/* Role Header + Match Gauge */}
                   <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
@@ -722,29 +739,39 @@ export default function MatcherTab({
                       </div>
 
                       <div className="shrink-0 text-right">
-                        <div
-                          className={`font-mono text-2xl font-bold tabular-nums ${tone.text}`}
-                        >
-                          {inspectResult.match_pct}%
-                        </div>
-                        <div className="text-[11px] text-zinc-400">
-                          {inspectResult.matched_skills.length} of{" "}
-                          {inspectResult.total_required} skills
-                        </div>
+                        {isScored ? (
+                          <>
+                            <div
+                              className={`font-mono text-2xl font-bold tabular-nums ${tone.text}`}
+                            >
+                              {inspectResult.match_pct}%
+                            </div>
+                            <div className="text-[11px] text-zinc-400">
+                              {inspectResult.matched_skills.length} of{" "}
+                              {inspectResult.total_required} skills
+                            </div>
+                          </>
+                        ) : (
+                          <div className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 font-mono text-xs font-medium text-zinc-400">
+                            Not scored
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-zinc-800">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${tone.bar}`}
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            Math.max(0, inspectResult.match_pct)
-                          )}%`,
-                        }}
-                      />
-                    </div>
+                    {isScored && (
+                      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${tone.bar}`}
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.max(0, inspectResult.match_pct)
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {/* Satisfied Skills */}
@@ -771,7 +798,7 @@ export default function MatcherTab({
                     )}
                   </div>
 
-                  {/* Missing / Gap Skills + Expandable JD Context */}
+                  {/* Missing / Gap Skills */}
                   <div>
                     <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-rose-400">
                       <XCircle className="h-3.5 w-3.5" />
@@ -779,8 +806,8 @@ export default function MatcherTab({
                     </div>
                     {inspectResult.missing_skills.length === 0 ? (
                       <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
-                        {inspectResult.total_required > 0
-                          ? "100% coverage — you match every detected skill in this JD!"
+                        {isScored
+                          ? "100% coverage \u2014 you match every detected skill in this JD!"
                           : "No specific catalog skills were extracted for this JD."}
                       </div>
                     ) : (

@@ -129,3 +129,11 @@ Deployed **JDLens** (frontend on Cloudflare Pages) and the hardened **FastAPI** 
 - **Render initial deploy crash (DATABASE_URL truncation):** Re-pasted truncated Neon URL as a single line in Render env vars to fix startup.
 - **Admin tab & 403 sanitization:** Gated Admin tab behind VITE_ENABLE_ADMIN in App.jsx and removed env var names from 403 responses.
 - **Phase 1 leftover files:** Deleted berozgaar_deploy.zip, unemployed.jpg, .wrangler/, and docs/INTERVIEW_GUIDE.md before initial commit.
+
+## Phase 6 - Quality, Speed & Demo Readiness Upgrades
+- **Multi-field balanced dataset:** Updated seed_public_jds.py to filter out web design and customer service noise, cover 7 fields including GenAI/RAG and Docker/Kubernetes/PostgreSQL roles, require at least 3 extracted skills per JD, and re-embedded chunks with Jina 768-d.
+- **Leaderboard 0/0 fix:** Marked JDs with 0 extracted skills as Not scored (is_scored=False) and sorted them to the bottom in matcher.py and MatcherTab.jsx.
+- **Abstention citations fix:** Cleared citations in chat.py (SSE done payload and rag_cache) and RagChatTab.jsx whenever JDPilot abstains.
+- **SQL AND/OR skill queries:** Extended chat.py SQL routing to handle counting and multi-skill filter questions (AND vs OR) across all indexed JDs.
+- **Default sample resume:** Preloaded 15 sample resume skills on first visit in guestStorage.js while keeping Reset My Data clearing back to 0%.
+- **Speed optimization:** Cached slim proforma list metadata with precomputed CTC and location in proformas.py so list requests avoid fetching full JD text blobs.
