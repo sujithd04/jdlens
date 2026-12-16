@@ -4,28 +4,26 @@ import {
   Compass,
   FileCheck2,
   Loader2,
-  LogOut,
   Plus,
   Radar,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   Target,
   X,
 } from "lucide-react";
+import { api } from "./api";
 import {
-  api,
-  clearAuthToken,
-  getAuthToken,
-  getCachedUser,
-  setCachedUser,
-} from "./api";
+  clearAllGuestData,
+  getGuestSkills,
+  setGuestSkills,
+} from "./guestStorage";
 import AnalyticsTab from "./components/AnalyticsTab";
 import ExplorerTab from "./components/ExplorerTab";
 import MatcherTab from "./components/MatcherTab";
 import AddJdModal from "./components/AddJdModal";
 import RagChatTab from "./components/RagChatTab";
-import AuthScreen from "./components/AuthScreen";
 import AdminTab from "./components/AdminTab";
 
 const BASE_NAV_ITEMS = [
@@ -52,16 +50,40 @@ function writeJsonCache(key, value) {
   }
 }
 
-export default function App() {
-  const initialToken = getAuthToken();
-  const initialUser = initialToken ? getCachedUser() : null;
-  const initialSummary = initialUser
-    ? readJsonCache(`jdlens_u${initialUser.id}_summary`, null)
-    : null;
+function applyKnownSkillsToSummary(summary, skills) {
+  if (!summary) return summary;
+  const knownSet = new Set(skills || []);
+  const updatedTop = (summary.top_20_skills || []).map((s) => ({
+    ...s,
+    known: knownSet.has(s.name),
+  }));
+  const totalWeight = updatedTop.reduce((acc, s) => acc + s.count, 0);
+  const knownWeight = updatedTop
+    .filter((s) => s.known)
+    .reduce((acc, s) => acc + s.count, 0);
+  const nextReadiness = totalWeight
+    ? Math.round((knownWeight / totalWeight) * 1000) / 10
+    : 0;
+  return {
+    ...summary,
+    all_known_skills: Array.from(knownSet).sort((a, b) => a.localeCompare(b)),
+    top_20_skills: updatedTop,
+    readiness_pct: nextReadiness,
+  };
+}
 
-  const [authLoading, setAuthLoading] = useState(false);
-  const [user, setUser] = useState(initialUser);
-  const [needsSetup, setNeedsSetup] = useState(false);
+export default function App() {
+  const [knownSkills, setKnownSkills] = useState(() => getGuestSkills());
+  const [analyticsSnapshot, setAnalyticsSnapshot] = useState(() =>
+    applyKnownSkillsToSummary(
+      readJsonCache("jdlens_guest_summary", null),
+      getGuestSkills()
+    )
+  );
+  const [allCatalogSkills, setAllCatalogSkills] = useState(() =>
+    readJsonCache("jdlens_catalog_skills", [])
+  );
+
   const [pendingUserCount, setPendingUserCount] = useState(0);
   const [backendStatus, setBackendStatus] = useState("checking"); // checking | ready | waking | unreachable
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -69,15 +91,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("analytics");
   const [addJdOpen, setAddJdOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [analyticsSnapshot, setAnalyticsSnapshot] = useState(initialSummary);
-  const [knownSkills, setKnownSkills] = useState(
-    Array.isArray(initialSummary?.all_known_skills)
-      ? initialSummary.all_known_skills
-      : []
-  );
-  const [allCatalogSkills, setAllCatalogSkills] = useState(() =>
-    readJsonCache("jdlens_catalog_skills", [])
-  );
 
   const [explorerInitialFilter, setExplorerInitialFilter] = useState(null);
   const [explorerFilterTrigger, setExplorerFilterTrigger] = useState(0);
@@ -86,20 +99,6 @@ export default function App() {
 
   const [matcherTarget, setMatcherTarget] = useState(null);
   const [matcherTargetTrigger, setMatcherTargetTrigger] = useState(0);
-
-  const resetUserWorkspace = useCallback(() => {
-    setAnalyticsSnapshot(null);
-    setKnownSkills([]);
-    setExplorerInitialFilter(null);
-    setExplorerFilterTrigger(0);
-    setExplorerTarget(null);
-    setExplorerTargetTrigger(0);
-    setMatcherTarget(null);
-    setMatcherTargetTrigger(0);
-    setPendingUserCount(0);
-    setAddJdOpen(false);
-    setActiveTab("analytics");
-  }, []);
 
   const checkBackendHealth = useCallback(async () => {
     setBackendStatus("checking");
@@ -124,57 +123,6 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-
-    const initAuth = async () => {
-      const token = getAuthToken();
-      if (token) {
-        try {
-          const res = await api.getMe();
-          if (!cancelled && res?.user) {
-            setCachedUser(res.user);
-            setUser(res.user);
-            setNeedsSetup(false);
-            setAuthLoading(false);
-            return;
-          }
-        } catch {
-          clearAuthToken();
-          if (!cancelled) resetUserWorkspace();
-        }
-      }
-
-      try {
-        const statusRes = await api.getAuthStatus();
-        if (!cancelled) {
-          setNeedsSetup(Boolean(statusRes?.needs_setup));
-        }
-      } catch {
-        // Non-blocking
-      } finally {
-        if (!cancelled) {
-          setUser(null);
-          setAuthLoading(false);
-        }
-      }
-    };
-
-    initAuth();
-
-    const handleUnauthorized = () => {
-      setUser(null);
-      resetUserWorkspace();
-    };
-    window.addEventListener("jdlens:unauthorized", handleUnauthorized);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("jdlens:unauthorized", handleUnauthorized);
-    };
-  }, [resetUserWorkspace]);
-
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-
     if (allCatalogSkills.length === 0) {
       api
         .getAllSkills()
@@ -186,105 +134,43 @@ export default function App() {
         })
         .catch(() => {});
     }
-
-    if (import.meta.env.VITE_ENABLE_ADMIN === "true" && user.role === "admin") {
-      api
-        .listUsers()
-        .then((res) => {
-          if (!cancelled) {
-            setPendingUserCount(res?.pending_count ?? 0);
-          }
-        })
-        .catch(() => {});
-    }
-
     return () => {
       cancelled = true;
     };
-  }, [user?.id, user?.role]);
+  }, [allCatalogSkills.length]);
 
-  const handleAuthenticated = useCallback(
-    (loggedInUser) => {
-      resetUserWorkspace();
-      setCachedUser(loggedInUser);
-      const cached = readJsonCache(
-        `jdlens_u${loggedInUser.id}_summary`,
-        null
-      );
-      if (cached) {
-        setAnalyticsSnapshot(cached);
-        if (Array.isArray(cached.all_known_skills)) {
-          setKnownSkills(cached.all_known_skills);
-        }
-      }
-      setNeedsSetup(false);
-      setUser(loggedInUser);
-    },
-    [resetUserWorkspace]
-  );
+  const handleResetLocalData = useCallback(() => {
+    clearAllGuestData();
+    setKnownSkills([]);
+    setAnalyticsSnapshot((prev) => applyKnownSkillsToSummary(prev, []));
+    setExplorerInitialFilter(null);
+    setExplorerTarget(null);
+    setMatcherTarget(null);
+    setRefreshKey((n) => n + 1);
+  }, []);
 
-  const handleLogout = useCallback(async () => {
-    try {
-      await api.logout();
-    } catch {
-      // Ignore network errors on logout
+  const handleAnalyticsLoaded = useCallback((summary) => {
+    const guestSkills = getGuestSkills();
+    const synced = applyKnownSkillsToSummary(summary, guestSkills);
+    setAnalyticsSnapshot(synced);
+    setKnownSkills(guestSkills);
+    if (synced && synced.filtered_count === synced.total_proformas) {
+      writeJsonCache("jdlens_guest_summary", synced);
     }
-    clearAuthToken();
-    setUser(null);
-    resetUserWorkspace();
-  }, [resetUserWorkspace]);
+  }, []);
 
-  const handleAnalyticsLoaded = useCallback(
-    (summary) => {
-      setAnalyticsSnapshot(summary);
-      if (Array.isArray(summary?.all_known_skills)) {
-        setKnownSkills(summary.all_known_skills);
+  const handleKnownSkillsUpdated = useCallback((nextSkills) => {
+    const normalized = setGuestSkills(nextSkills || []);
+    setKnownSkills(normalized);
+    setAnalyticsSnapshot((prev) => {
+      if (!prev) return prev;
+      const updated = applyKnownSkillsToSummary(prev, normalized);
+      if (updated.filtered_count === updated.total_proformas) {
+        writeJsonCache("jdlens_guest_summary", updated);
       }
-      if (
-        user?.id &&
-        summary &&
-        summary.filtered_count === summary.total_proformas
-      ) {
-        writeJsonCache(`jdlens_u${user.id}_summary`, summary);
-      }
-    },
-    [user?.id]
-  );
-
-  const handleKnownSkillsUpdated = useCallback(
-    (nextSkills) => {
-      const normalized = Array.from(new Set(nextSkills || [])).sort((a, b) =>
-        a.localeCompare(b)
-      );
-      setKnownSkills(normalized);
-      setAnalyticsSnapshot((prev) => {
-        if (!prev) return prev;
-        const knownSet = new Set(normalized);
-        const updatedTop = (prev.top_20_skills || []).map((s) => ({
-          ...s,
-          known: knownSet.has(s.name),
-        }));
-        const totalWeight = updatedTop.reduce((acc, s) => acc + s.count, 0);
-        const knownWeight = updatedTop
-          .filter((s) => s.known)
-          .reduce((acc, s) => acc + s.count, 0);
-        const nextReadiness = totalWeight
-          ? Math.round((knownWeight / totalWeight) * 1000) / 10
-          : 0;
-        const updated = {
-          ...prev,
-          all_known_skills: normalized,
-          top_20_skills: updatedTop,
-          readiness_pct: nextReadiness,
-        };
-        if (user?.id && updated.filtered_count === updated.total_proformas) {
-          writeJsonCache(`jdlens_u${user.id}_summary`, updated);
-        }
-        return updated;
-      });
-    },
-    [user?.id]
-  );
+      return updated;
+    });
+  }, []);
 
   const handleExploreSkill = useCallback(
     ({ skill = "", skills = [], profile = "All", subProfile = "All" }) => {
@@ -323,14 +209,14 @@ export default function App() {
   }, []);
 
   const navItems = useMemo(() => {
-    if (import.meta.env.VITE_ENABLE_ADMIN === "true" && user?.role === "admin") {
+    if (import.meta.env.VITE_ENABLE_ADMIN === "true") {
       return [
         ...BASE_NAV_ITEMS,
         { id: "admin", label: "Admin", icon: ShieldCheck },
       ];
     }
     return BASE_NAV_ITEMS;
-  }, [user]);
+  }, []);
 
   const profileCounts = useMemo(
     () => analyticsSnapshot?.profile_counts || [],
@@ -362,7 +248,7 @@ export default function App() {
         }`}
       >
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
             {backendStatus === "waking" ? (
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-amber-400" />
             ) : (
@@ -374,7 +260,7 @@ export default function App() {
                 : "JDPilot server is temporarily unreachable."}
             </span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex shrink-0 items-center gap-2">
             {backendStatus === "unreachable" && (
               <button
                 type="button"
@@ -398,20 +284,8 @@ export default function App() {
       </div>
     ) : null;
 
-  if (!user) {
-    return (
-      <div className="min-h-screen bg-zinc-950 text-zinc-100">
-        {coldStartBanner}
-        <AuthScreen
-          needsSetup={needsSetup}
-          onAuthenticated={handleAuthenticated}
-        />
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 overflow-x-hidden">
+    <div className="min-h-screen overflow-x-hidden bg-zinc-950 text-zinc-100">
       {coldStartBanner}
       <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 sm:px-6 md:flex-nowrap">
@@ -484,18 +358,14 @@ export default function App() {
               </div>
             )}
 
-            <span className="hidden rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 sm:inline-block">
-              @{user.username}
-            </span>
-
             <button
               type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-rose-500/40 hover:text-rose-300"
-              title="Sign out"
+              onClick={handleResetLocalData}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-amber-500/40 hover:text-amber-300"
+              title="Clear saved skills, stars, notes, and custom JDs from browser storage"
             >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Sign Out</span>
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Reset My Data</span>
             </button>
           </div>
         </div>
@@ -508,7 +378,7 @@ export default function App() {
       <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
         {activeTab === "analytics" && (
           <AnalyticsTab
-            key={user.id}
+            key="guest"
             refreshKey={refreshKey}
             initialData={analyticsSnapshot}
             knownSkills={knownSkills}
@@ -519,7 +389,7 @@ export default function App() {
         )}
         {activeTab === "explorer" && (
           <ExplorerTab
-            key={user.id}
+            key="guest"
             refreshKey={refreshKey}
             initialFilter={explorerInitialFilter}
             initialFilterTrigger={explorerFilterTrigger}
@@ -533,8 +403,8 @@ export default function App() {
         )}
         {activeTab === "matcher" && (
           <MatcherTab
-            key={user.id}
-            userId={user.id}
+            key="guest"
+            userId="guest"
             refreshKey={refreshKey}
             initialTarget={matcherTarget}
             initialTargetTrigger={matcherTargetTrigger}
@@ -544,17 +414,15 @@ export default function App() {
             onKnownSkillsUpdated={handleKnownSkillsUpdated}
           />
         )}
-        <div key={`rag-${user.id}`} className={activeTab === "rag-chat" ? "" : "hidden"}>
+        <div key="rag-guest" className={activeTab === "rag-chat" ? "" : "hidden"}>
           <RagChatTab
             profileCounts={profileCounts}
             onOpenProforma={handleOpenProforma}
           />
         </div>
-        {import.meta.env.VITE_ENABLE_ADMIN === "true" &&
-          activeTab === "admin" &&
-          user.role === "admin" && (
-            <AdminTab onPendingCountChange={setPendingUserCount} />
-          )}
+        {import.meta.env.VITE_ENABLE_ADMIN === "true" && activeTab === "admin" && (
+          <AdminTab onPendingCountChange={setPendingUserCount} />
+        )}
       </main>
 
       <AddJdModal

@@ -107,6 +107,7 @@ Deployed **JDLens** (frontend on Cloudflare Pages) and the hardened **FastAPI** 
 ### Challenges & Fixes
 - **Render free-tier spin-down (30–50s cold starts):** Mitigated in Phase 4 with a non-blocking startup health probe and dismissible wake-up banner so the UI shell renders immediately.
 - **CORS & environment parity:** Required `ALLOWED_ORIGINS`, `ADMIN_SECRET`, `DAILY_LLM_CAP`, `DATABASE_URL`, `GEMINI_API_KEY`, and `JINA_API_KEY` to be configured in Render environment settings alongside `VITE_API_URL` in Cloudflare Pages.
+- **Frictionless Public Demo (No Login Gatekeeping):** Removed the login/signup gate (`AuthScreen`) and added a guest fallback in `get_current_user` (`backend/app/auth.py`) while keeping `require_admin` locked with `ADMIN_SECRET`. Migrated per-visitor personal state (`jdlens_guest_skills`, `jdlens_guest_stars`, `jdlens_guest_notes`, `jdlens_guest_custom_jds`) to client-side `localStorage` (`frontend/src/guestStorage.js`) with a **"Reset Local Data"** navbar button.
 
 ---
 

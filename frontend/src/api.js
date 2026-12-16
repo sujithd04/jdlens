@@ -66,15 +66,6 @@ async function request(path, options = {}) {
       // Ignore non-JSON error body
     }
 
-    if (
-      res.status === 401 &&
-      path !== "/api/auth/login" &&
-      path !== "/api/auth/register"
-    ) {
-      clearAuthToken();
-      window.dispatchEvent(new Event("jdlens:unauthorized"));
-    }
-
     const err = new Error(detail);
     err.status = res.status;
     throw err;
@@ -214,11 +205,6 @@ export async function streamChat({
       if (errBody?.detail) detail = errBody.detail;
     } catch {
       // Ignore non-JSON error body
-    }
-
-    if (res.status === 401) {
-      clearAuthToken();
-      window.dispatchEvent(new Event("jdlens:unauthorized"));
     }
 
     const err = new Error(detail);

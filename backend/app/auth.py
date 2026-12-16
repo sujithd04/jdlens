@@ -67,13 +67,22 @@ def extract_bearer_token(authorization: Optional[str]) -> Optional[str]:
     return None
 
 
+GUEST_USER = {
+    "id": 0,
+    "username": "guest",
+    "role": "guest",
+    "status": "approved",
+    "is_admin": False,
+}
+
+
 def get_current_user(
     authorization: Optional[str] = Header(default=None),
     db: psycopg.Connection = Depends(get_db),
 ) -> dict:
     raw_token = extract_bearer_token(authorization)
     if not raw_token:
-        raise HTTPException(status_code=401, detail="Authentication required.")
+        return dict(GUEST_USER)
 
     token_hash = hash_token(raw_token)
     now = int(time.time())
@@ -91,14 +100,10 @@ def get_current_user(
         if row:
             db.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash,))
             db.commit()
-        raise HTTPException(
-            status_code=401, detail="Session expired. Please sign in again."
-        )
+        return dict(GUEST_USER)
 
     if row["status"] != "approved":
-        raise HTTPException(
-            status_code=401, detail="Your account is not approved."
-        )
+        return dict(GUEST_USER)
 
     return {
         "id": row["id"],

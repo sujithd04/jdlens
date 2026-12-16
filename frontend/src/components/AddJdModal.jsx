@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api";
+import { addGuestCustomJd } from "../guestStorage";
 import { getProfileBadgeStyle } from "./ProfileFilterBar";
 
 const SOURCE_OPTIONS = [
@@ -119,7 +120,7 @@ export default function AddJdModal({
     }
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     if (!companyName.trim() || !role.trim() || !fullText.trim()) {
       setError("Company, Role, and Full JD Text are required.");
@@ -129,7 +130,7 @@ export default function AddJdModal({
     setSubmitting(true);
     setError("");
     try {
-      const res = await api.addCustomJD({
+      const saved = addGuestCustomJd({
         company_name: companyName.trim(),
         role: role.trim(),
         source: source || "Other",
@@ -142,19 +143,20 @@ export default function AddJdModal({
       });
 
       setResult({
-        company_name: companyName.trim(),
-        role: role.trim(),
-        profile_category: res?.profile_category || "Other",
-        sub_profile: res?.sub_profile || "General",
-        skills: Array.isArray(res?.skills) ? res.skills : [],
-        rag_indexed: Boolean(res?.rag_indexed),
-        indexed_chunks: res?.indexed_chunks ?? 0,
-        rag_error: res?.rag_error || "",
+        company_name: saved.company_name,
+        role: saved.role,
+        profile_category: saved.profile_category,
+        sub_profile: saved.sub_profile,
+        skills: saved.skills,
+        rag_indexed: false,
+        indexed_chunks: 0,
+        rag_error: "",
+        saved_locally: true,
       });
 
       if (onJdAdded) onJdAdded();
     } catch (err) {
-      setError(err.message || "Failed to save off-campus JD.");
+      setError(err.message || "Failed to save JD locally.");
     } finally {
       setSubmitting(false);
     }

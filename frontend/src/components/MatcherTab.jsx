@@ -15,6 +15,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { api } from "../api";
+import {
+  getGuestCustomJdById,
+  getGuestCustomJds,
+  getGuestStars,
+  setGuestSkills,
+  toggleGuestSkill,
+} from "../guestStorage";
 import ProfileFilterBar, {
   getMatchTone,
   getProfileBadgeStyle,
@@ -110,13 +117,54 @@ export default function MatcherTab({
           user_skills: knownSkills,
           profile,
           sub_profile: subProfile,
-          starred_only: starredOnly,
-          limit: 50,
+          starred_only: false,
+          limit: starredOnly ? 200 : 50,
         });
         if (cancelled) return;
-        const items = res?.items || [];
+        const starSet = new Set(getGuestStars());
+        let items = (res?.items || []).map((it) => ({
+          ...it,
+          is_starred: it.source === "ras" ? starSet.has(Number(it.id)) : false,
+        }));
+
+        // Merge local guest custom JDs
+        const userSet = new Set(knownSkills.map((s) => s.toLowerCase()));
+        const customScored = getGuestCustomJds()
+          .filter((cj) => {
+            if (profile !== "All" && cj.profile_category !== profile) return false;
+            if (subProfile !== "All" && cj.sub_profile !== subProfile) return false;
+            return true;
+          })
+          .map((cj) => {
+            const req = Array.from(new Set(cj.skills || []));
+            const matched = req.filter((s) => userSet.has(s.toLowerCase()));
+            const missing = req.filter((s) => !userSet.has(s.toLowerCase()));
+            const pct = req.length ? Math.round((matched.length / req.length) * 1000) / 10 : 0;
+            return {
+              source: "custom",
+              id: cj.id,
+              company_name: cj.company_name,
+              role: cj.role,
+              profile: cj.profile_category || "Custom",
+              sub_profile: cj.sub_profile || "Custom",
+              package_info: cj.package_info || "",
+              is_starred: false,
+              match_pct: pct,
+              matched_count: matched.length,
+              missing_count: missing.length,
+              total_required: req.length,
+            };
+          });
+
+        items = [...customScored, ...items];
+        if (starredOnly) {
+          items = items.filter((it) => it.is_starred);
+        }
+        items.sort((a, b) => (b.match_pct || 0) - (a.match_pct || 0));
+        items = items.slice(0, 50);
+
         setRankedItems(items);
-        setTotalConsidered(res?.total_considered ?? items.length);
+        setTotalConsidered((res?.total_considered ?? 0) + customScored.length);
 
         setSelectedTarget((prev) => {
           if (pendingInitialRef.current) {
@@ -163,6 +211,31 @@ export default function MatcherTab({
       setInspectLoading(true);
       setError("");
       try {
+        if ((selectedTarget.source || "ras") === "custom") {
+          const cj = getGuestCustomJdById(selectedTarget.id);
+          if (!cj) throw new Error("Custom JD not found in browser storage.");
+          const req = Array.from(new Set(cj.skills || []));
+          const userSet = new Set(knownSkills.map((s) => s.toLowerCase()));
+          const matched = req.filter((s) => userSet.has(s.toLowerCase()));
+          const missing = req.filter((s) => !userSet.has(s.toLowerCase()));
+          const pct = req.length ? Math.round((matched.length / req.length) * 1000) / 10 : 0;
+          if (!cancelled) {
+            setInspectResult({
+              source: "custom",
+              id: cj.id,
+              company_name: cj.company_name,
+              role: cj.role,
+              profile: cj.profile_category || "Custom",
+              package_info: cj.package_info || "",
+              match_pct: pct,
+              total_required: req.length,
+              matched_skills: matched,
+              missing_skills: missing,
+              gap_snippets: {},
+            });
+          }
+          return;
+        }
         const res = await api.checkMatch({
           user_skills: knownSkills,
           source: selectedTarget.source || "ras",
@@ -184,7 +257,7 @@ export default function MatcherTab({
     };
   }, [selectedTarget?.source, selectedTarget?.id, knownSkills]);
 
-  const handleAddSkill = async (rawSkill) => {
+  const handleAddSkill = (rawSkill) => {
     const cleaned = (rawSkill || skillInput).trim();
     if (!cleaned) return;
     if (knownSkills.some((s) => s.toLowerCase() === cleaned.toLowerCase())) {
@@ -192,38 +265,16 @@ export default function MatcherTab({
       return;
     }
 
-    const prevSkills = knownSkills;
-    const optimistic = [...knownSkills, cleaned];
-    if (onKnownSkillsUpdated) onKnownSkillsUpdated(optimistic);
+    const updated = toggleGuestSkill(cleaned, true);
+    if (onKnownSkillsUpdated) onKnownSkillsUpdated(updated);
     setSkillInput("");
-    setAddingSkill(true);
     setError("");
-
-    try {
-      const res = await api.syncUserSkillsBulk([cleaned], "add");
-      if (onKnownSkillsUpdated && Array.isArray(res?.all_known_skills)) {
-        onKnownSkillsUpdated(res.all_known_skills);
-      }
-    } catch (err) {
-      if (onKnownSkillsUpdated) onKnownSkillsUpdated(prevSkills);
-      setError(err.message || `Failed to add "${cleaned}".`);
-    } finally {
-      setAddingSkill(false);
-    }
   };
 
-  const handleRemoveSkill = async (skillName) => {
-    const prevSkills = knownSkills;
-    const nextSkills = knownSkills.filter((s) => s !== skillName);
-    if (onKnownSkillsUpdated) onKnownSkillsUpdated(nextSkills);
+  const handleRemoveSkill = (skillName) => {
+    const updated = toggleGuestSkill(skillName, false);
+    if (onKnownSkillsUpdated) onKnownSkillsUpdated(updated);
     setError("");
-
-    try {
-      await api.toggleSkill(skillName, false);
-    } catch (err) {
-      if (onKnownSkillsUpdated) onKnownSkillsUpdated(prevSkills);
-      setError(err.message || `Failed to remove "${skillName}".`);
-    }
   };
 
   const extractAndSyncSkills = async (textToExtract) => {
@@ -236,15 +287,12 @@ export default function MatcherTab({
         ? res.detected_skills
         : [];
       if (detected.length > 0) {
-        const syncRes = await api.syncUserSkillsBulk(detected, "add");
+        const merged = setGuestSkills([...knownSkills, ...detected]);
         if (onKnownSkillsUpdated) {
-          onKnownSkillsUpdated(
-            syncRes?.all_known_skills ||
-              Array.from(new Set([...knownSkills, ...detected]))
-          );
+          onKnownSkillsUpdated(merged);
         }
         setExtractMessage(
-          `Extracted & synced ${detected.length} skills to My Skills!`
+          `Extracted & saved ${detected.length} skills locally!`
         );
       } else {
         setExtractMessage(
@@ -269,16 +317,10 @@ export default function MatcherTab({
     await extractAndSyncSkills(SAMPLE_RESUME_TEXT);
   };
 
-  const handleClearAllSkills = async () => {
-    const prevSkills = knownSkills;
-    if (onKnownSkillsUpdated) onKnownSkillsUpdated([]);
+  const handleClearAllSkills = () => {
+    const updated = setGuestSkills([]);
+    if (onKnownSkillsUpdated) onKnownSkillsUpdated(updated);
     setError("");
-    try {
-      await api.syncUserSkillsBulk([], "replace");
-    } catch (err) {
-      if (onKnownSkillsUpdated) onKnownSkillsUpdated(prevSkills);
-      setError(err.message || "Failed to clear skills.");
-    }
   };
 
   const toggleGapExpand = useCallback((skill) => {

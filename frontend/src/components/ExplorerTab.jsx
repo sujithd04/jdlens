@@ -19,6 +19,14 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api";
+import {
+  getGuestCustomJdById,
+  getGuestCustomJds,
+  getGuestNote,
+  getGuestStars,
+  setGuestNote,
+  toggleGuestStar,
+} from "../guestStorage";
 import ProfileFilterBar, { getProfileBadgeStyle } from "./ProfileFilterBar";
 
 const PAGE_SIZE = 40;
@@ -165,16 +173,55 @@ export default function ExplorerTab({
           profile,
           sub_profile: subProfile,
           skills: skillsParam,
-          status: statusFilter,
-          starred_only: starredOnly,
-          limit: PAGE_SIZE,
+          status: "",
+          starred_only: false,
+          limit: starredOnly ? 200 : PAGE_SIZE,
           offset: 0,
         });
         if (cancelled) return;
-        const rows = res?.items || [];
+
+        const starSet = new Set(getGuestStars());
+        let rows = (res?.items || []).map((it) => ({
+          ...it,
+          is_starred: it.source === "ras" ? starSet.has(Number(it.id)) : false,
+          has_notes: it.source === "ras" ? Boolean(getGuestNote(it.id).trim()) : false,
+        }));
+
+        // Prepend locally saved custom JDs matching current filters
+        const qLow = debouncedSearch.trim().toLowerCase();
+        const customRows = getGuestCustomJds()
+          .filter((cj) => {
+            if (profile !== "All" && cj.profile_category !== profile) return false;
+            if (subProfile !== "All" && cj.sub_profile !== subProfile) return false;
+            if (skillsFilter.length > 0) {
+              const cjSet = new Set((cj.skills || []).map((s) => s.toLowerCase()));
+              if (!skillsFilter.every((sk) => cjSet.has(sk.toLowerCase()))) return false;
+            }
+            if (qLow) {
+              const hay = `${cj.company_name} ${cj.role} ${cj.clean_text}`.toLowerCase();
+              if (!hay.includes(qLow)) return false;
+            }
+            return true;
+          })
+          .map((cj) => ({
+            ...cj,
+            source: "custom",
+            is_starred: false,
+            has_notes: false,
+          }));
+
+        rows = [...customRows, ...rows];
+        if (starredOnly) {
+          rows = rows.filter((it) => it.is_starred);
+        }
+
         setItems(rows);
-        setTotalCount(res?.total_count ?? rows.length);
-        setHasMore(Boolean(res?.has_more));
+        setTotalCount(
+          starredOnly
+            ? rows.length
+            : (res?.total_count ?? rows.length) + customRows.length
+        );
+        setHasMore(starredOnly ? false : Boolean(res?.has_more));
 
         setSelectedKey((prev) => {
           const pinned = pinnedTargetKeyRef.current;
@@ -217,12 +264,17 @@ export default function ExplorerTab({
         profile,
         sub_profile: subProfile,
         skills: skillsParam,
-        status: statusFilter,
-        starred_only: starredOnly,
+        status: "",
+        starred_only: false,
         limit: PAGE_SIZE,
         offset: items.length,
       });
-      const newRows = res?.items || [];
+      const starSet = new Set(getGuestStars());
+      const newRows = (res?.items || []).map((it) => ({
+        ...it,
+        is_starred: it.source === "ras" ? starSet.has(Number(it.id)) : false,
+        has_notes: it.source === "ras" ? Boolean(getGuestNote(it.id).trim()) : false,
+      }));
       setItems((prev) => [...prev, ...newRows]);
       setTotalCount(res?.total_count ?? items.length + newRows.length);
       setHasMore(Boolean(res?.has_more));
@@ -263,13 +315,30 @@ export default function ExplorerTab({
       setDetailError("");
       setActiveDocTab("portal");
       try {
+        if (source === "custom") {
+          const customItem = getGuestCustomJdById(id);
+          if (!customItem) throw new Error("Custom JD not found in browser storage.");
+          if (cancelled) return;
+          setDetail(customItem);
+          setNotesDraft("");
+          lastSavedNotesRef.current = "";
+          activeItemRef.current = customItem;
+          setNotesSaveState("idle");
+          return;
+        }
         const res = await api.getDetail(source, id);
         if (cancelled) return;
-        setDetail(res);
-        const initialNotes = res?.notes ?? "";
-        setNotesDraft(initialNotes);
-        lastSavedNotesRef.current = initialNotes;
-        activeItemRef.current = res;
+        const localStarred = getGuestStars().includes(Number(id));
+        const localNotes = getGuestNote(id);
+        const hydrated = {
+          ...res,
+          is_starred: localStarred,
+          notes: localNotes,
+        };
+        setDetail(hydrated);
+        setNotesDraft(localNotes);
+        lastSavedNotesRef.current = localNotes;
+        activeItemRef.current = hydrated;
         setNotesSaveState("idle");
       } catch (err) {
         if (!cancelled) {
@@ -300,7 +369,7 @@ export default function ExplorerTab({
     await api.updateTracking(targetItem.id, payload);
   };
 
-  const saveNotesNow = async (targetItem, textToSave) => {
+  const saveNotesNow = (targetItem, textToSave) => {
     if (
       !targetItem ||
       targetItem.source === "custom" ||
@@ -309,23 +378,19 @@ export default function ExplorerTab({
       return;
     }
     setNotesSaveState("saving");
-    try {
-      await persistTracking(targetItem, { notes: textToSave });
-      lastSavedNotesRef.current = textToSave;
-      setNotesSaveState("saved");
-      setDetail((prev) =>
-        prev && prev.id === targetItem.id ? { ...prev, notes: textToSave } : prev
-      );
-      setItems((prev) =>
-        prev.map((it) =>
-          it.source === "ras" && it.id === targetItem.id
-            ? { ...it, has_notes: Boolean(textToSave.trim()) }
-            : it
-        )
-      );
-    } catch {
-      setNotesSaveState("error");
-    }
+    setGuestNote(targetItem.id, textToSave);
+    lastSavedNotesRef.current = textToSave;
+    setNotesSaveState("saved");
+    setDetail((prev) =>
+      prev && prev.id === targetItem.id ? { ...prev, notes: textToSave } : prev
+    );
+    setItems((prev) =>
+      prev.map((it) =>
+        it.source === "ras" && it.id === targetItem.id
+          ? { ...it, has_notes: Boolean(textToSave.trim()) }
+          : it
+      )
+    );
   };
 
   // Debounced auto-save for notes
@@ -359,14 +424,12 @@ export default function ExplorerTab({
     setSelectedKey(nextKey);
   };
 
-  const handleToggleStar = async (targetItem) => {
+  const handleToggleStar = (targetItem) => {
     const item = targetItem || detail || selectedListItem;
     if (!item || item.source === "custom") return;
     const nextStarred = !Boolean(item.is_starred);
-    const currentNotes =
-      detail && detail.id === item.id ? notesDraft : lastSavedNotesRef.current;
 
-    setUpdatingTracking(true);
+    toggleGuestStar(item.id, nextStarred);
     setItems((prev) =>
       prev.map((it) =>
         it.source === "ras" && it.id === item.id
@@ -376,26 +439,6 @@ export default function ExplorerTab({
     );
     if (detail && detail.source === "ras" && detail.id === item.id) {
       setDetail((prev) => ({ ...prev, is_starred: nextStarred }));
-    }
-
-    try {
-      await persistTracking(item, {
-        is_starred: nextStarred,
-        notes: currentNotes,
-      });
-    } catch {
-      setItems((prev) =>
-        prev.map((it) =>
-          it.source === "ras" && it.id === item.id
-            ? { ...it, is_starred: !nextStarred }
-            : it
-        )
-      );
-      if (detail && detail.source === "ras" && detail.id === item.id) {
-        setDetail((prev) => ({ ...prev, is_starred: !nextStarred }));
-      }
-    } finally {
-      setUpdatingTracking(false);
     }
   };
 
