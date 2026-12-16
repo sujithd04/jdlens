@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from ..auth import get_current_user
 from ..db import get_db
+from ..rate_limit import enforce_ip_rate_limit
 from ..services.skills import (
     CANONICAL_SKILL_MAP,
     extract_skills_from_user_input,
@@ -65,8 +66,14 @@ def _score_skills(
 @router.post("/extract-from-text")
 def extract_from_text(
     payload: ExtractTextRequest,
+    _rate: None = Depends(enforce_ip_rate_limit),
     _current_user: dict = Depends(get_current_user),
 ):
+    if len(payload.text or "") > 50_000:
+        raise HTTPException(
+            status_code=400,
+            detail="Resume/skill text exceeds maximum length of 50,000 characters.",
+        )
     return {"detected_skills": extract_skills_from_user_input(payload.text)}
 
 

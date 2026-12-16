@@ -584,10 +584,7 @@ def retrieve_chunks(
     top_k: int = 6,
     mode: str = "hybrid",
 ) -> list[dict[str, Any]]:
-    """Retrieve top-k chunks via vector-only or Postgres IDF-weighted Hybrid RRF."""
-    q_vec = embed_query(query)
-    vec_lit = "[" + ",".join(f"{float(v):.6f}" for v in q_vec) + "]"
-
+    """Retrieve top-k chunks via vector-only, Postgres IDF-weighted Hybrid RRF, or FTS fallback."""
     where_params: list[Any] = []
     if user_id is not None:
         where_params.append(int(user_id))
@@ -606,6 +603,35 @@ def retrieve_chunks(
         return " AND ".join(clauses)
 
     where_sql = _where()
+
+    try:
+        q_vec = embed_query(query)
+        vec_lit = "[" + ",".join(f"{float(v):.6f}" for v in q_vec) + "]"
+    except Exception:
+        # Graceful FTS-only fallback if Jina embeddings API is temporarily unavailable
+        terms, symbol_patterns = build_fts_tsquery(query)
+        if not terms and not symbol_patterns:
+            return []
+        where_c = _where("c")
+        fts_sql = f"""
+            SELECT c.source, c.proforma_id, c.company, c.role, c.profile, c.sub_profile,
+                   c.section, c.content,
+                   0.55::double precision AS similarity,
+                   TRUE AS has_lex_hit
+            FROM rag_chunks c
+            WHERE {where_c}
+              AND (
+                  (cardinality(%s::text[]) > 0 AND c.content_tsv @@ to_tsquery('english', array_to_string(%s::text[], ' | ')))
+                  OR (cardinality(%s::text[]) > 0 AND c.content ILIKE ANY(%s::text[]))
+              )
+            ORDER BY ts_rank_cd(c.content_tsv, to_tsquery('english', COALESCE(NULLIF(array_to_string(%s::text[], ' | '), ''), 'job'))) DESC
+            LIMIT %s
+        """
+        safe_terms = [t for t in terms if re.fullmatch(r"[a-z0-9]+", t)]
+        return db.execute(
+            fts_sql,
+            [*where_params, safe_terms, safe_terms, symbol_patterns, symbol_patterns, safe_terms, top_k],
+        ).fetchall()
 
     if (mode or "hybrid").lower() == "vector":
         sql = f"""

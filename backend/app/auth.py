@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import os
 import secrets
 import time
 from typing import Optional
@@ -107,7 +108,26 @@ def get_current_user(
     }
 
 
-def require_admin(current_user: dict = Depends(get_current_user)) -> dict:
+def require_admin_secret(
+    x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
+) -> None:
+    secret = os.getenv("ADMIN_SECRET", "").strip()
+    if not secret:
+        raise HTTPException(
+            status_code=403,
+            detail="Admin endpoints are disabled (ADMIN_SECRET is not configured).",
+        )
+    if not x_admin_key or not hmac.compare_digest(x_admin_key.strip(), secret):
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid or missing X-Admin-Key header.",
+        )
+
+
+def require_admin(
+    current_user: dict = Depends(get_current_user),
+    _: None = Depends(require_admin_secret),
+) -> dict:
     if current_user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Admin access required.")
     return current_user
