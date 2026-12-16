@@ -97,17 +97,17 @@ Deployed **JDLens** (frontend on Cloudflare Pages) and the hardened **FastAPI** 
 - **Health Check:** `https://jdlens-api.onrender.com/api/health`
 
 ### Smoke-Test Checklist
-- [ ] **Cold-Start UX:** Non-blocking top banner appears after >3s while Render wakes up and auto-hides once `/api/health` returns `200 OK`.
-- [ ] **Auth & CORS:** Sign up / sign in works from `https://jdlens.pages.dev` with `ALLOWED_ORIGINS` configured on Render.
-- [ ] **Admin Lock:** `/api/auth/admin/*` returns `403` without matching `X-Admin-Key` header (`ADMIN_SECRET`).
-- [ ] **JD Explorer & Skill Matcher:** 200 seeded open-source JDs load cleanly; 1-click **Load Sample Resume** extracts and syncs skills and ranks JDs.
-- [ ] **JDPilot RAG & SQL Routing:** Aggregate queries (e.g., `"How many roles mention Python and SQL?"`) hit `sql_aggregate`; semantic queries stream grounded answers with clickable `Company — Role` citation chips.
-- [ ] **Rate Limits & Mobile Layout:** Per-IP (15 req/min) and daily LLM cap (`DAILY_LLM_CAP=250`) return friendly `429` notices; navbar, chat, and cards fit `< 640px` viewports without horizontal overflow.
+- [x] **Cold-Start UX:** Non-blocking top banner appears after >3s while Render wakes up and auto-hides once `/api/health` returns `200 OK`.
+- [x] **Auth & CORS:** Guest mode loads without login from `https://jdlens.pages.dev` with `ALLOWED_ORIGINS` configured on Render.
+- [x] **Admin Lock:** `/api/auth/admin/*` returns `403` without matching `X-Admin-Key` header (`ADMIN_SECRET`).
+- [x] **JD Explorer & Skill Matcher:** 200 seeded open-source JDs load cleanly; 1-click **Load Sample Resume** extracts and syncs skills and ranks JDs.
+- [x] **JDPilot RAG & SQL Routing:** Aggregate queries (e.g., `"How many roles mention Python and SQL?"`) hit `sql_aggregate`; semantic queries stream grounded answers with clickable `Company — Role` citation chips.
+- [x] **Rate Limits & Mobile Layout:** Per-IP (15 req/min) and daily LLM cap (`DAILY_LLM_CAP=250`) return friendly `429` notices; navbar, chat, and cards fit `< 640px` viewports without horizontal overflow.
 
 ### Challenges & Fixes
 - **Render free-tier spin-down (30–50s cold starts):** Mitigated in Phase 4 with a non-blocking startup health probe and dismissible wake-up banner so the UI shell renders immediately.
 - **CORS & environment parity:** Required `ALLOWED_ORIGINS`, `ADMIN_SECRET`, `DAILY_LLM_CAP`, `DATABASE_URL`, `GEMINI_API_KEY`, and `JINA_API_KEY` to be configured in Render environment settings alongside `VITE_API_URL` in Cloudflare Pages.
-- **Frictionless Public Demo (No Login Gatekeeping):** Removed the login/signup gate (`AuthScreen`) and added a guest fallback in `get_current_user` (`backend/app/auth.py`) while keeping `require_admin` locked with `ADMIN_SECRET`. Migrated per-visitor personal state (`jdlens_guest_skills`, `jdlens_guest_stars`, `jdlens_guest_notes`, `jdlens_guest_custom_jds`) to client-side `localStorage` (`frontend/src/guestStorage.js`) with a **"Reset Local Data"** navbar button.
+- **Frictionless Public Demo (No Login Gatekeeping):** Removed the login/signup gate (`AuthScreen`) and added a guest fallback in `get_current_user` (`backend/app/auth.py`) while keeping `require_admin` locked with `ADMIN_SECRET`. Migrated per-visitor personal state (`jdlens_guest_skills`, `jdlens_guest_stars`, `jdlens_guest_notes`, `jdlens_guest_custom_jds`) to client-side `localStorage` (`frontend/src/guestStorage.js`) with a **"Reset My Data"** navbar button.
 
 ---
 
@@ -117,3 +117,15 @@ Deployed **JDLens** (frontend on Cloudflare Pages) and the hardened **FastAPI** 
 - **Distributed Redis rate limiting:** Replace in-memory rate-limit counters with Redis so per-IP and daily LLM caps persist across server restarts and multiple workers.
 - **Paid/higher-tier LLM & embedding quotas + automated eval CI pipeline:** Support higher concurrency without `DAILY_LLM_CAP` throttling and run `eval/eval.py` automatically on PRs.
 - **Periodic automated ingestion of fresh public JDs with deduplication:** Schedule recurring ingestion jobs to refresh the open-source JD corpus and embeddings while deduplicating existing roles.
+
+### Post-Deployment Troubleshooting & Mitigations
+- **Persistent 401 Authentication required banner after removing login gate:**
+  - *Root Cause:* Cloudflare Pages deployed the guest-mode frontend immediately while Render (jdlens-api) was still finishing its container rebuild for the guest-auth backend update (e6933ba).
+  - *Mitigation:* Audited backend/ and frontend/src/ with Select-String to confirm no hidden 401 guards remained on public routes, verified GET /api/analytics/summary directly via curl.exe once Render finished deploying, and tested in an Incognito window.
+- **Garbled UTF-8 punctuation in frontend/src/App.jsx:**
+  - *Root Cause:* Encoding mismatch introduced while updating banner and badge strings in App.jsx.
+  - *Mitigation:* Replaced the corrupted sequences with clean UTF-8 characters via System.IO.File.WriteAllText (UTF-8 without BOM), rebuilt frontend/dist, and redeployed to Cloudflare Pages.
+
+- **Render initial deploy crash (DATABASE_URL truncation):** Re-pasted truncated Neon URL as a single line in Render env vars to fix startup.
+- **Admin tab & 403 sanitization:** Gated Admin tab behind VITE_ENABLE_ADMIN in App.jsx and removed env var names from 403 responses.
+- **Phase 1 leftover files:** Deleted berozgaar_deploy.zip, unemployed.jpg, .wrangler/, and docs/INTERVIEW_GUIDE.md before initial commit.
