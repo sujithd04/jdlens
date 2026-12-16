@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 from typing import Any
 
@@ -11,7 +12,7 @@ from google.genai import types
 from pydantic import BaseModel
 
 from ..auth import get_current_user
-from ..db import get_connection
+from ..db import db_connection
 from ..rate_limit import enforce_llm_rate_limit
 from ..services.rag import build_fts_tsquery, get_genai_client, retrieve_chunks
 from ..services.skills import CANONICAL_SKILL_MAP
@@ -83,6 +84,53 @@ def _extract_query_skills(raw_query: str) -> list[str]:
     return found
 
 
+def _run_bg(fn, *args, **kwargs) -> None:
+    def _target():
+        try:
+            fn(*args, **kwargs)
+        except Exception:
+            pass
+
+    threading.Thread(target=_target, daemon=True).start()
+
+
+def _save_cache_entry(
+    cache_key: str,
+    user_id: int,
+    query_text: str,
+    answer_text: str,
+    citations: list[dict[str, Any]],
+    abstained: bool,
+    route: str,
+) -> None:
+    with db_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO rag_cache (
+                cache_key, user_id, query_text, answer_text, citations_json,
+                abstained, route
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (cache_key) DO UPDATE SET
+                query_text = EXCLUDED.query_text,
+                answer_text = EXCLUDED.answer_text,
+                citations_json = EXCLUDED.citations_json,
+                abstained = EXCLUDED.abstained,
+                route = EXCLUDED.route,
+                created_at = NOW()
+            """,
+            (
+                cache_key,
+                user_id,
+                query_text,
+                answer_text,
+                json.dumps(citations, ensure_ascii=False),
+                abstained,
+                route,
+            ),
+        )
+        conn.commit()
+
+
 def _log_rag_event(
     *,
     user_id: int | None,
@@ -100,8 +148,7 @@ def _log_rag_event(
     retrieved_count: int,
     citations: list[dict[str, Any]],
 ) -> None:
-    conn = get_connection()
-    try:
+    with db_connection() as conn:
         conn.execute(
             """
             INSERT INTO rag_logs (
@@ -128,8 +175,6 @@ def _log_rag_event(
             ),
         )
         conn.commit()
-    finally:
-        conn.close()
 
 
 def _is_aggregate_query(query: str) -> bool:
@@ -321,21 +366,45 @@ def stream_chat(
 
     def event_stream():
         t0 = time.perf_counter()
+        retrieval_mode = os.getenv("RAG_RETRIEVAL_MODE", "hybrid").strip().lower()
+        cached = None
+        sql_result = None
+        rows = None
 
-        # 1. Check semantic/exact query cache
-        conn = get_connection()
+        # Single pooled DB checkout for cache check + SQL route or hybrid retrieval
         try:
-            cached = conn.execute(
-                """
-                SELECT answer_text, citations_json, abstained, route
-                FROM rag_cache
-                WHERE cache_key = %s
-                """,
-                (cache_key,),
-            ).fetchone()
-        finally:
-            conn.close()
+            with db_connection() as conn:
+                cached = conn.execute(
+                    """
+                    SELECT answer_text, citations_json, abstained, route
+                    FROM rag_cache
+                    WHERE cache_key = %s
+                    """,
+                    (cache_key,),
+                ).fetchone()
 
+                if not cached:
+                    if _is_aggregate_query(raw_query):
+                        sql_result = _run_aggregate_sql_route(
+                            conn, raw_query, profile_filter
+                        )
+                    else:
+                        effective_top_k = (
+                            12 if re.search(r"\ball\b", raw_query, flags=re.I) else 6
+                        )
+                        rows = retrieve_chunks(
+                            conn,
+                            query=raw_query,
+                            user_id=uid,
+                            profile_filter=profile_filter,
+                            top_k=effective_top_k,
+                            mode=retrieval_mode,
+                        )
+        except Exception as exc:
+            yield _sse({"type": "error", "message": f"Database or retrieval failed: {exc}"})
+            return
+
+        # 1. Cache hit
         if cached:
             abstained = bool(cached["abstained"])
             if abstained:
@@ -359,8 +428,18 @@ def stream_chat(
             )
             if cached["answer_text"]:
                 yield _sse({"type": "token", "text": cached["answer_text"]})
-
-            _log_rag_event(
+            yield _sse(
+                {
+                    "type": "done",
+                    "latency_ms": latency_ms,
+                    "total_tokens": 0,
+                    "abstained": abstained,
+                    "cache_hit": True,
+                    "citations": citations,
+                }
+            )
+            _run_bg(
+                _log_rag_event,
                 user_id=uid,
                 query_text=raw_query,
                 route=route,
@@ -376,32 +455,11 @@ def stream_chat(
                 retrieved_count=len(citations),
                 citations=citations,
             )
-            yield _sse(
-                {
-                    "type": "done",
-                    "latency_ms": latency_ms,
-                    "total_tokens": 0,
-                    "abstained": abstained,
-                    "cache_hit": True,
-                    "citations": citations,
-                }
-            )
             return
 
-        # 1b. Deterministic SQL aggregate / listing / skill-filter route
-        if _is_aggregate_query(raw_query):
-            try:
-                conn = get_connection()
-                try:
-                    sql_answer, sql_citations = _run_aggregate_sql_route(
-                        conn, raw_query, profile_filter
-                    )
-                finally:
-                    conn.close()
-            except Exception as exc:
-                yield _sse({"type": "error", "message": f"SQL aggregate query failed: {exc}"})
-                return
-
+        # 1b. Deterministic SQL aggregate / skill-filter route
+        if sql_result is not None:
+            sql_answer, sql_citations = sql_result
             abstained = len(sql_citations) == 0
             latency_ms = int((time.perf_counter() - t0) * 1000)
 
@@ -415,7 +473,18 @@ def stream_chat(
                 }
             )
             yield _sse({"type": "token", "text": sql_answer})
-            _log_rag_event(
+            yield _sse(
+                {
+                    "type": "done",
+                    "latency_ms": latency_ms,
+                    "total_tokens": 0,
+                    "abstained": abstained,
+                    "cache_hit": False,
+                    "citations": sql_citations,
+                }
+            )
+            _run_bg(
+                _log_rag_event,
                 user_id=uid,
                 query_text=raw_query,
                 route="sql_aggregate",
@@ -431,43 +500,14 @@ def stream_chat(
                 retrieved_count=len(sql_citations),
                 citations=sql_citations,
             )
-            yield _sse(
-                {
-                    "type": "done",
-                    "latency_ms": latency_ms,
-                    "total_tokens": 0,
-                    "abstained": abstained,
-                    "cache_hit": False,
-                    "citations": sql_citations,
-                }
-            )
             return
 
-        # 2. Hybrid search (pgvector cosine + Postgres tsvector RRF) with strict tenant isolation
-        retrieval_mode = os.getenv("RAG_RETRIEVAL_MODE", "hybrid").strip().lower()
-        try:
-            conn = get_connection()
-            try:
-                effective_top_k = 12 if re.search(r"\ball\b", raw_query, flags=re.I) else 6
-                rows = retrieve_chunks(
-                    conn,
-                    query=raw_query,
-                    user_id=uid,
-                    profile_filter=profile_filter,
-                    top_k=effective_top_k,
-                    mode=retrieval_mode,
-                )
-            finally:
-                conn.close()
-        except Exception as exc:
-            yield _sse({"type": "error", "message": f"Retrieval failed: {exc}"})
-            return
-
+        rows = rows or []
         min_sim = float(os.getenv("RAG_MIN_SIMILARITY", "0.42"))
         top_similarity = max((float(r["similarity"]) for r in rows), default=None)
         has_lex_hit = any(bool(r.get("has_lex_hit")) for r in rows)
 
-        # 3. Abstention gate: abstain only when vector similarity is weak AND no exact FTS keyword matched
+        # 3. Abstention gate
         if not rows or top_similarity is None or (top_similarity < min_sim and not has_lex_hit):
             latency_ms = int((time.perf_counter() - t0) * 1000)
             yield _sse(
@@ -480,31 +520,28 @@ def stream_chat(
                 }
             )
             yield _sse({"type": "token", "text": ABSTAIN_MESSAGE})
-            try:
-                c_conn = get_connection()
-                try:
-                    c_conn.execute(
-                        """
-                        INSERT INTO rag_cache (
-                            cache_key, user_id, query_text, answer_text,
-                            citations_json, abstained, route
-                        )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s)
-                        ON CONFLICT (cache_key) DO UPDATE SET
-                            answer_text = EXCLUDED.answer_text,
-                            citations_json = EXCLUDED.citations_json,
-                            abstained = EXCLUDED.abstained,
-                            route = EXCLUDED.route,
-                            created_at = NOW()
-                        """,
-                        (cache_key, uid, raw_query, ABSTAIN_MESSAGE, "[]", True, "rag"),
-                    )
-                    c_conn.commit()
-                finally:
-                    c_conn.close()
-            except Exception:
-                pass
-            _log_rag_event(
+            yield _sse(
+                {
+                    "type": "done",
+                    "latency_ms": latency_ms,
+                    "total_tokens": 0,
+                    "abstained": True,
+                    "cache_hit": False,
+                    "citations": [],
+                }
+            )
+            _run_bg(
+                _save_cache_entry,
+                cache_key,
+                uid,
+                raw_query,
+                ABSTAIN_MESSAGE,
+                [],
+                True,
+                "rag",
+            )
+            _run_bg(
+                _log_rag_event,
                 user_id=uid,
                 query_text=raw_query,
                 route="rag",
@@ -519,16 +556,6 @@ def stream_chat(
                 top_similarity=top_similarity,
                 retrieved_count=len(rows),
                 citations=[],
-            )
-            yield _sse(
-                {
-                    "type": "done",
-                    "latency_ms": latency_ms,
-                    "total_tokens": 0,
-                    "abstained": True,
-                    "cache_hit": False,
-                    "citations": [],
-                }
             )
             return
 
@@ -632,39 +659,32 @@ def stream_chat(
         )
         latency_ms = int((time.perf_counter() - t0) * 1000)
 
-        # 5. Persist cache (skip caching fallback responses) + telemetry log
-        if not llm_fallback_used:
-            conn = get_connection()
-            try:
-                conn.execute(
-                    """
-                    INSERT INTO rag_cache (
-                        cache_key, user_id, query_text, answer_text, citations_json,
-                        abstained, route
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (cache_key) DO UPDATE SET
-                        query_text = EXCLUDED.query_text,
-                        answer_text = EXCLUDED.answer_text,
-                        citations_json = EXCLUDED.citations_json,
-                        abstained = EXCLUDED.abstained,
-                        route = EXCLUDED.route,
-                        created_at = NOW()
-                    """,
-                    (
-                        cache_key,
-                        uid,
-                        raw_query,
-                        full_answer,
-                        json.dumps(final_citations, ensure_ascii=False),
-                        abstained,
-                        "rag",
-                    ),
-                )
-                conn.commit()
-            finally:
-                conn.close()
+        yield _sse(
+            {
+                "type": "done",
+                "latency_ms": latency_ms,
+                "total_tokens": total_tokens,
+                "abstained": abstained,
+                "cache_hit": False,
+                "citations": final_citations,
+            }
+        )
 
-        _log_rag_event(
+        # 5. Persist cache + telemetry asynchronously
+        if not llm_fallback_used:
+            _run_bg(
+                _save_cache_entry,
+                cache_key,
+                uid,
+                raw_query,
+                full_answer,
+                final_citations,
+                abstained,
+                "rag",
+            )
+
+        _run_bg(
+            _log_rag_event,
             user_id=uid,
             query_text=raw_query,
             route="rag",
@@ -679,17 +699,6 @@ def stream_chat(
             top_similarity=top_similarity,
             retrieved_count=len(rows),
             citations=final_citations,
-        )
-
-        yield _sse(
-            {
-                "type": "done",
-                "latency_ms": latency_ms,
-                "total_tokens": total_tokens,
-                "abstained": abstained,
-                "cache_hit": False,
-                "citations": final_citations,
-            }
         )
 
     return StreamingResponse(

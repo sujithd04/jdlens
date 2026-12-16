@@ -6,7 +6,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from ..auth import get_current_user
-from ..db import get_db
+from ..db import db_connection, get_db
 from ..services.rag import index_custom_jd
 from ..services.skills import CANONICAL_SKILL_MAP, classify_profile, extract_skills
 
@@ -254,22 +254,23 @@ def extract_header_fields(row: dict) -> dict[str, str]:
     }
 
 
-def _get_ras_list_cache(db: psycopg.Connection) -> list[dict]:
+def _get_ras_list_cache() -> list[dict]:
     """Loads and caches slim list-view metadata once so /api/proformas never transfers full JD blobs."""
     global _RAS_LIST_CACHE
     if _RAS_LIST_CACHE is not None:
         return _RAS_LIST_CACHE
 
-    rows = db.execute("""
-        SELECT p.id, p.company_name, p.role, p.profile, p.package_info, p.raw_json, p.clean_text,
-               CASE WHEN TRIM(COALESCE(p.drive_jd_text, '')) != '' THEN 1 ELSE 0 END AS has_drive_jd,
-               COALESCE(pi.profile_category, 'Other') AS profile_category,
-               COALESCE(pi.sub_profile, 'General') AS sub_profile,
-               COALESCE(pi.skills_json, '[]') AS skills_json
-        FROM proformas p
-        LEFT JOIN proforma_index pi ON p.id = pi.proforma_id
-        ORDER BY p.id DESC
-    """).fetchall()
+    with db_connection() as db:
+        rows = db.execute("""
+            SELECT p.id, p.company_name, p.role, p.profile, p.package_info, p.raw_json, p.clean_text,
+                   CASE WHEN TRIM(COALESCE(p.drive_jd_text, '')) != '' THEN 1 ELSE 0 END AS has_drive_jd,
+                   COALESCE(pi.profile_category, 'Other') AS profile_category,
+                   COALESCE(pi.sub_profile, 'General') AS sub_profile,
+                   COALESCE(pi.skills_json, '[]') AS skills_json
+            FROM proformas p
+            LEFT JOIN proforma_index pi ON p.id = pi.proforma_id
+            ORDER BY p.id DESC
+        """).fetchall()
 
     cached_items: list[dict] = []
     for r in rows:
@@ -307,7 +308,6 @@ def list_proformas(
     limit: int = Query(default=40, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     current_user: dict = Depends(get_current_user),
-    db: psycopg.Connection = Depends(get_db),
 ):
     uid = current_user["id"]
     q_clean = q.strip() if q else ""
@@ -315,34 +315,35 @@ def list_proformas(
     matched_ids: Optional[set[int]] = None
 
     if q_clean:
-        has_special_punct = bool(re.search(r"[+#./\\]", q_clean))
-        fts_rows = []
-        if not has_special_punct:
-            fts_rows = db.execute(
-                """
-                SELECT id FROM proformas
-                WHERE search_tsv @@ websearch_to_tsquery('english', %s)
-                """,
-                (q_clean,),
-            ).fetchall()
-        if fts_rows:
-            matched_ids = {r["id"] for r in fts_rows}
-        else:
-            like_pat = f"%{q_lower}%"
-            fallback_rows = db.execute(
-                """
-                SELECT id FROM proformas
-                WHERE LOWER(
-                    coalesce(company_name, '') || ' ' ||
-                    coalesce(role, '') || ' ' ||
-                    coalesce(profile, '') || ' ' ||
-                    coalesce(clean_text, '') || ' ' ||
-                    coalesce(drive_jd_text, '')
-                ) LIKE %s
-                """,
-                (like_pat,),
-            ).fetchall()
-            matched_ids = {r["id"] for r in fallback_rows}
+        with db_connection() as db:
+            has_special_punct = bool(re.search(r"[+#./\\]", q_clean))
+            fts_rows = []
+            if not has_special_punct:
+                fts_rows = db.execute(
+                    """
+                    SELECT id FROM proformas
+                    WHERE search_tsv @@ websearch_to_tsquery('english', %s)
+                    """,
+                    (q_clean,),
+                ).fetchall()
+            if fts_rows:
+                matched_ids = {r["id"] for r in fts_rows}
+            else:
+                like_pat = f"%{q_lower}%"
+                fallback_rows = db.execute(
+                    """
+                    SELECT id FROM proformas
+                    WHERE LOWER(
+                        coalesce(company_name, '') || ' ' ||
+                        coalesce(role, '') || ' ' ||
+                        coalesce(profile, '') || ' ' ||
+                        coalesce(clean_text, '') || ' ' ||
+                        coalesce(drive_jd_text, '')
+                    ) LIKE %s
+                    """,
+                    (like_pat,),
+                ).fetchall()
+                matched_ids = {r["id"] for r in fallback_rows}
 
     profile_filter = (profile or "All").strip()
     sub_filter = (sub_profile or "All").strip()
@@ -360,66 +361,65 @@ def list_proformas(
                 required_skills.add(CANONICAL_SKILL_MAP.get(s.lower(), s))
 
     results = []
-
-    if include_custom and uid != 0:
-        custom_where = ["user_id = %s"]
-        custom_params: list = [uid]
-        if q_clean:
-            custom_where.append(
-                "(company_name ILIKE %s OR role ILIKE %s OR full_text ILIKE %s)"
-            )
-            custom_params.extend([f"%{q_lower}%"] * 3)
-        if has_profile_filter:
-            custom_where.append("COALESCE(profile_category, 'Other') = %s")
-            custom_params.append(profile_filter)
-        if has_sub_filter:
-            custom_where.append("COALESCE(sub_profile, 'General') = %s")
-            custom_params.append(sub_filter)
-
-        custom_sql = f"""
-            SELECT id, company_name, role, source, package_info,
-                   COALESCE(profile_category, 'Other') AS profile_category,
-                   COALESCE(sub_profile, 'General') AS sub_profile,
-                   COALESCE(skills_json, '[]') AS skills_json
-            FROM custom_jds
-            WHERE {' AND '.join(custom_where)}
-            ORDER BY id DESC
-        """
-
-        if not starred_only and (not status_filter or status_filter == "interested"):
-            for cr in db.execute(custom_sql, custom_params).fetchall():
-                row_skills = _parse_skills_json(cr["skills_json"])
-                if required_skills and not required_skills.issubset(set(row_skills)):
-                    continue
-                hdr = extract_header_fields({"package_info": cr["package_info"]})
-                results.append({
-                    "source": "custom",
-                    "id": cr["id"],
-                    "company_name": cr["company_name"],
-                    "role": cr["role"],
-                    "profile": cr["source"],
-                    "profile_category": cr["profile_category"],
-                    "sub_profile": cr["sub_profile"],
-                    "package_info": cr["package_info"],
-                    "ctc": hdr.get("ctc", ""),
-                    "location": hdr.get("location", ""),
-                    "has_drive_jd": False,
-                    "skills": row_skills,
-                    "status": "interested",
-                    "is_starred": False,
-                    "has_notes": False,
-                })
-
     tracking_map: dict[int, dict] = {}
-    if uid != 0:
-        t_rows = db.execute(
-            "SELECT proforma_id, status, is_starred, notes FROM user_tracking WHERE user_id = %s",
-            (uid,),
-        ).fetchall()
-        for tr in t_rows:
-            tracking_map[tr["proforma_id"]] = tr
 
-    for base_item in _get_ras_list_cache(db):
+    if uid != 0:
+        with db_connection() as db:
+            if include_custom and not starred_only and (not status_filter or status_filter == "interested"):
+                custom_where = ["user_id = %s"]
+                custom_params: list = [uid]
+                if q_clean:
+                    custom_where.append(
+                        "(company_name ILIKE %s OR role ILIKE %s OR full_text ILIKE %s)"
+                    )
+                    custom_params.extend([f"%{q_lower}%"] * 3)
+                if has_profile_filter:
+                    custom_where.append("COALESCE(profile_category, 'Other') = %s")
+                    custom_params.append(profile_filter)
+                if has_sub_filter:
+                    custom_where.append("COALESCE(sub_profile, 'General') = %s")
+                    custom_params.append(sub_filter)
+
+                custom_sql = f"""
+                    SELECT id, company_name, role, source, package_info,
+                           COALESCE(profile_category, 'Other') AS profile_category,
+                           COALESCE(sub_profile, 'General') AS sub_profile,
+                           COALESCE(skills_json, '[]') AS skills_json
+                    FROM custom_jds
+                    WHERE {' AND '.join(custom_where)}
+                    ORDER BY id DESC
+                """
+                for cr in db.execute(custom_sql, custom_params).fetchall():
+                    row_skills = _parse_skills_json(cr["skills_json"])
+                    if required_skills and not required_skills.issubset(set(row_skills)):
+                        continue
+                    hdr = extract_header_fields({"package_info": cr["package_info"]})
+                    results.append({
+                        "source": "custom",
+                        "id": cr["id"],
+                        "company_name": cr["company_name"],
+                        "role": cr["role"],
+                        "profile": cr["source"],
+                        "profile_category": cr["profile_category"],
+                        "sub_profile": cr["sub_profile"],
+                        "package_info": cr["package_info"],
+                        "ctc": hdr.get("ctc", ""),
+                        "location": hdr.get("location", ""),
+                        "has_drive_jd": False,
+                        "skills": row_skills,
+                        "status": "interested",
+                        "is_starred": False,
+                        "has_notes": False,
+                    })
+
+            t_rows = db.execute(
+                "SELECT proforma_id, status, is_starred, notes FROM user_tracking WHERE user_id = %s",
+                (uid,),
+            ).fetchall()
+            for tr in t_rows:
+                tracking_map[tr["proforma_id"]] = tr
+
+    for base_item in _get_ras_list_cache():
         pid = base_item["id"]
         if matched_ids is not None and pid not in matched_ids:
             continue

@@ -137,3 +137,4 @@ Deployed **JDLens** (frontend on Cloudflare Pages) and the hardened **FastAPI** 
 - **SQL AND/OR skill queries:** Extended chat.py SQL routing to handle counting and multi-skill filter questions (AND vs OR) across all indexed JDs.
 - **Default sample resume:** Preloaded 15 sample resume skills on first visit in guestStorage.js while keeping Reset My Data clearing back to 0%.
 - **Speed optimization:** Cached slim proforma list metadata with precomputed CTC and location in proformas.py so list requests avoid fetching full JD text blobs.
+- **DB connection pooling & zero-DB warm guest reads:** Added an in-process LifoQueue Neon connection pool in db.py, removed eager DB checkout from guest get_current_user in auth.py, bypassed DB queries for warm guest reads in proformas.py/analytics.py/matcher.py, and consolidated chat.py to a single pooled checkout with async telemetry logging.

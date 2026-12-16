@@ -7,7 +7,7 @@ import uuid
 from typing import Optional
 import psycopg
 from fastapi import Depends, Header, HTTPException
-from .db import get_db
+from .db import db_connection
 
 PBKDF2_ITERATIONS = 200_000
 SESSION_TTL_SECONDS = 30 * 24 * 3600  # 30 days
@@ -92,7 +92,6 @@ GUEST_USER = {
 def get_current_user(
     authorization: Optional[str] = Header(default=None),
     x_visitor_id: Optional[str] = Header(default=None, alias="X-Visitor-Id"),
-    db: psycopg.Connection = Depends(get_db),
 ) -> dict:
     visitor_id = parse_visitor_id(x_visitor_id)
     raw_token = extract_bearer_token(authorization)
@@ -101,32 +100,33 @@ def get_current_user(
 
     token_hash = hash_token(raw_token)
     now = int(time.time())
-    row = db.execute(
-        """
-        SELECT u.id, u.username, u.role, u.status, s.expires_at
-        FROM sessions s
-        JOIN users u ON u.id = s.user_id
-        WHERE s.token_hash = %s
-        """,
-        (token_hash,),
-    ).fetchone()
+    with db_connection() as db:
+        row = db.execute(
+            """
+            SELECT u.id, u.username, u.role, u.status, s.expires_at
+            FROM sessions s
+            JOIN users u ON u.id = s.user_id
+            WHERE s.token_hash = %s
+            """,
+            (token_hash,),
+        ).fetchone()
 
-    if not row or row["expires_at"] <= now:
-        if row:
-            db.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash,))
-            db.commit()
-        return {**GUEST_USER, "visitor_id": visitor_id}
+        if not row or row["expires_at"] <= now:
+            if row:
+                db.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash,))
+                db.commit()
+            return {**GUEST_USER, "visitor_id": visitor_id}
 
-    if row["status"] != "approved":
-        return {**GUEST_USER, "visitor_id": visitor_id}
+        if row["status"] != "approved":
+            return {**GUEST_USER, "visitor_id": visitor_id}
 
-    return {
-        "id": row["id"],
-        "username": row["username"],
-        "role": row["role"],
-        "status": row["status"],
-        "visitor_id": visitor_id,
-    }
+        return {
+            "id": row["id"],
+            "username": row["username"],
+            "role": row["role"],
+            "status": row["status"],
+            "visitor_id": visitor_id,
+        }
 
 
 def require_admin_secret(

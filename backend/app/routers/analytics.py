@@ -4,7 +4,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from ..auth import get_current_user
-from ..db import get_db
+from ..db import db_connection, get_db
 from ..services.skills import (
     CANONICAL_SKILL_MAP,
     RAW_SKILL_CATALOG,
@@ -61,15 +61,16 @@ def _parse_skills_json(raw: str | None) -> list[str]:
         return []
 
 
-def _get_ras_cache(db: psycopg.Connection):
+def _get_ras_cache():
     global _RAS_RECORDS_CACHE, _RAS_PROFILE_COUNTS_CACHE
     if _RAS_RECORDS_CACHE is not None and _RAS_PROFILE_COUNTS_CACHE is not None:
         return _RAS_RECORDS_CACHE, _RAS_PROFILE_COUNTS_CACHE
 
-    ras_rows = db.execute("""
-        SELECT profile_category, sub_profile, skills_json
-        FROM proforma_index
-    """).fetchall()
+    with db_connection() as db:
+        ras_rows = db.execute("""
+            SELECT profile_category, sub_profile, skills_json
+            FROM proforma_index
+        """).fetchall()
 
     records: list[tuple[str, str, list[str]]] = []
     cat_counts: Counter = Counter()
@@ -108,25 +109,28 @@ def get_analytics_summary(
     profile: str = Query(default="All"),
     sub_profile: str = Query(default="All"),
     current_user: dict = Depends(get_current_user),
-    db: psycopg.Connection = Depends(get_db),
 ):
     uid = current_user["id"]
-    ras_records, ras_profile_counts = _get_ras_cache(db)
+    ras_records, ras_profile_counts = _get_ras_cache()
 
-    custom_rows = db.execute(
-        """
-        SELECT profile_category, sub_profile, skills_json
-        FROM custom_jds
-        WHERE user_id = %s
-        """,
-        (uid,),
-    ).fetchall()
+    custom_rows = []
+    known_skills: set[str] = set()
+    if uid != 0:
+        with db_connection() as db:
+            custom_rows = db.execute(
+                """
+                SELECT profile_category, sub_profile, skills_json
+                FROM custom_jds
+                WHERE user_id = %s
+                """,
+                (uid,),
+            ).fetchall()
 
-    known_rows = db.execute(
-        "SELECT skill_name FROM user_skills WHERE user_id = %s AND known = 1",
-        (uid,),
-    ).fetchall()
-    known_skills = {r["skill_name"] for r in known_rows}
+            known_rows = db.execute(
+                "SELECT skill_name FROM user_skills WHERE user_id = %s AND known = 1",
+                (uid,),
+            ).fetchall()
+            known_skills = {r["skill_name"] for r in known_rows}
 
     profile_filter = (profile or "All").strip()
     sub_filter = (sub_profile or "All").strip()
@@ -280,30 +284,31 @@ def get_all_skills(_current_user: dict = Depends(get_current_user)):
 def compute_custom_combo(
     payload: CustomComboRequest,
     current_user: dict = Depends(get_current_user),
-    db: psycopg.Connection = Depends(get_db),
 ):
     uid = current_user["id"]
     cleaned_skills = _normalize_skill_list(payload.skills)
-    ras_records, _ = _get_ras_cache(db)
+    ras_records, _ = _get_ras_cache()
 
     profile_filter = (payload.profile or "All").strip()
     sub_filter = (payload.sub_profile or "All").strip()
     filter_by_profile = bool(profile_filter and profile_filter.lower() != "all")
     filter_by_sub = bool(sub_filter and sub_filter.lower() != "all")
 
-    custom_where = ["user_id = %s"]
-    custom_params: list = [uid]
-    if filter_by_profile:
-        custom_where.append("COALESCE(profile_category, 'Other') = %s")
-        custom_params.append(profile_filter)
-    if filter_by_sub:
-        custom_where.append("COALESCE(sub_profile, 'General') = %s")
-        custom_params.append(sub_filter)
-
-    custom_rows = db.execute(
-        f"SELECT skills_json FROM custom_jds WHERE {' AND '.join(custom_where)}",
-        custom_params,
-    ).fetchall()
+    custom_rows = []
+    if uid != 0:
+        custom_where = ["user_id = %s"]
+        custom_params: list = [uid]
+        if filter_by_profile:
+            custom_where.append("COALESCE(profile_category, 'Other') = %s")
+            custom_params.append(profile_filter)
+        if filter_by_sub:
+            custom_where.append("COALESCE(sub_profile, 'General') = %s")
+            custom_params.append(sub_filter)
+        with db_connection() as db:
+            custom_rows = db.execute(
+                f"SELECT skills_json FROM custom_jds WHERE {' AND '.join(custom_where)}",
+                custom_params,
+            ).fetchall()
 
     required_set = set(cleaned_skills)
     total_filtered = 0

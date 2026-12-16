@@ -1,16 +1,22 @@
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import queue
+import time
 from dotenv import load_dotenv
 import psycopg
 from pgvector.psycopg import register_vector
+from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 
 _DNS_CACHE: dict[str, tuple[str, float]] = {}
+_POOL: queue.LifoQueue[tuple[psycopg.Connection, float]] = queue.LifoQueue(maxsize=6)
+_POOL_IDLE_TTL = 180.0
+_POOL_PING_AFTER = 60.0
 
 
 def _resolve_doh_ipv4(host: str) -> str | None:
-    import time
     import requests
 
     cached = _DNS_CACHE.get(host)
@@ -35,13 +41,11 @@ def _resolve_doh_ipv4(host: str) -> str | None:
 
 
 def _connect_pg(conninfo: str, **kwargs):
-    import time
     from urllib.parse import urlparse
 
     kwargs.setdefault("connect_timeout", 15)
     host = urlparse(conninfo).hostname or ""
 
-    # Use cached DoH IP immediately if Windows DNS previously failed
     cached = _DNS_CACHE.get(host)
     if cached and cached[1] > time.time() and "hostaddr" not in kwargs:
         try:
@@ -68,6 +72,7 @@ def _connect_pg(conninfo: str, **kwargs):
                 time.sleep(1.5 * attempt)
     raise last_err
 
+
 ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
 if ROOT_ENV.exists():
     load_dotenv(ROOT_ENV)
@@ -92,13 +97,83 @@ def get_connection() -> psycopg.Connection:
     return conn
 
 
-def get_db():
-    """FastAPI dependency that opens a Neon Postgres connection per request."""
-    conn = get_connection()
+def _checkout_pooled_connection() -> psycopg.Connection:
+    now = time.time()
+    while True:
+        try:
+            conn, last_used = _POOL.get_nowait()
+        except queue.Empty:
+            return get_connection()
+
+        if conn.closed or conn.broken or (now - last_used > _POOL_IDLE_TTL):
+            try:
+                conn.close()
+            except Exception:
+                pass
+            continue
+
+        if now - last_used > _POOL_PING_AFTER:
+            try:
+                conn.execute("SELECT 1")
+                conn.commit()
+            except Exception:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                continue
+
+        return conn
+
+
+def _return_pooled_connection(conn: psycopg.Connection) -> None:
+    if conn.closed or conn.broken:
+        try:
+            conn.close()
+        except Exception:
+            pass
+        return
+
+    try:
+        if conn.info.transaction_status != TransactionStatus.IDLE:
+            conn.rollback()
+    except Exception:
+        try:
+            conn.close()
+        except Exception:
+            pass
+        return
+
+    try:
+        _POOL.put_nowait((conn, time.time()))
+    except queue.Full:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+@contextmanager
+def db_connection():
+    """Borrows a warm Neon Postgres connection from the in-process pool."""
+    conn = _checkout_pooled_connection()
     try:
         yield conn
+    except Exception:
+        try:
+            if not conn.closed and not conn.broken:
+                conn.rollback()
+        except Exception:
+            pass
+        raise
     finally:
-        conn.close()
+        _return_pooled_connection(conn)
+
+
+def get_db():
+    """FastAPI dependency that borrows a pooled Neon Postgres connection."""
+    with db_connection() as conn:
+        yield conn
 
 
 def init_app_tables() -> None:
@@ -336,8 +411,7 @@ def sync_proforma_index() -> None:
         "yes",
     }
 
-    conn = get_connection()
-    try:
+    with db_connection() as conn:
         meta_row = conn.execute(
             "SELECT value FROM app_meta WHERE key = 'proforma_index_version'"
         ).fetchone()
@@ -388,5 +462,3 @@ def sync_proforma_index() -> None:
             )
 
         conn.commit()
-    finally:
-        conn.close()

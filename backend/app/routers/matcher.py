@@ -3,7 +3,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from ..auth import get_current_user
-from ..db import get_db
+from ..db import db_connection, get_db
 from ..rate_limit import enforce_ip_rate_limit
 from ..services.skills import (
     CANONICAL_SKILL_MAP,
@@ -12,6 +12,8 @@ from ..services.skills import (
 )
 
 router = APIRouter(prefix="/api/matcher", tags=["Matcher"])
+
+_RAS_MATCHER_CACHE: list[dict] | None = None
 
 
 class ExtractTextRequest(BaseModel):
@@ -61,6 +63,39 @@ def _score_skills(
     total = len(unique_req)
     match_pct = round((len(matched) / total) * 100, 1) if total else 0.0
     return match_pct, matched, missing
+
+
+def _get_ras_matcher_cache() -> list[dict]:
+    global _RAS_MATCHER_CACHE
+    if _RAS_MATCHER_CACHE is not None:
+        return _RAS_MATCHER_CACHE
+
+    with db_connection() as db:
+        rows = db.execute("""
+            SELECT p.id, p.company_name, p.role, p.profile, p.package_info,
+                   COALESCE(pi.profile_category, 'Other') AS profile_category,
+                   COALESCE(pi.sub_profile, 'General') AS sub_profile,
+                   COALESCE(pi.skills_json, '[]') AS skills_json
+            FROM proformas p
+            LEFT JOIN proforma_index pi ON p.id = pi.proforma_id
+        """).fetchall()
+
+    cached = [
+        {
+            "id": r["id"],
+            "company_name": r["company_name"] or "",
+            "role": r["role"] or "",
+            "profile": r["profile"] or "",
+            "package_info": r["package_info"] or "",
+            "profile_category": r["profile_category"],
+            "sub_profile": r["sub_profile"],
+            "skills": _parse_skills_json(r["skills_json"]),
+        }
+        for r in rows
+    ]
+    if cached:
+        _RAS_MATCHER_CACHE = cached
+    return cached
 
 
 @router.post("/extract-from-text")
@@ -157,7 +192,6 @@ def check_match(
 def rank_proformas(
     payload: MatchRankRequest,
     current_user: dict = Depends(get_current_user),
-    db: psycopg.Connection = Depends(get_db),
 ):
     uid = current_user["id"]
     visitor_id = current_user["visitor_id"]
@@ -167,78 +201,90 @@ def rank_proformas(
     has_profile_filter = bool(profile_filter and profile_filter.lower() != "all")
     has_sub_filter = bool(sub_filter and sub_filter.lower() != "all")
 
-    ras_where = []
-    ras_params: list = [uid, visitor_id]
-    if has_profile_filter:
-        ras_where.append("COALESCE(pi.profile_category, 'Other') = %s")
-        ras_params.append(profile_filter)
-    if has_sub_filter:
-        ras_where.append("COALESCE(pi.sub_profile, 'General') = %s")
-        ras_params.append(sub_filter)
-    if payload.starred_only:
-        ras_where.append("COALESCE(t.is_starred, 0) = 1")
-
-    ras_sql = """
-        SELECT p.id, p.company_name, p.role, p.profile, p.package_info,
-               COALESCE(pi.profile_category, 'Other') AS profile_category,
-               COALESCE(pi.sub_profile, 'General') AS sub_profile,
-               COALESCE(pi.skills_json, '[]') AS skills_json,
-               COALESCE(t.is_starred, 0) AS is_starred
-        FROM proformas p
-        LEFT JOIN proforma_index pi ON p.id = pi.proforma_id
-        LEFT JOIN user_tracking t ON p.id = t.proforma_id AND t.user_id = %s AND t.visitor_id = %s
-    """
-    if ras_where:
-        ras_sql += " WHERE " + " AND ".join(ras_where)
-
+    starred_ids: set[int] = set()
     custom_rows = []
-    if not payload.starred_only and uid != 0:
-        custom_where = ["user_id = %s", "visitor_id = %s"]
-        custom_params: list = [uid, visitor_id]
-        if has_profile_filter:
-            custom_where.append("COALESCE(profile_category, 'Other') = %s")
-            custom_params.append(profile_filter)
-        if has_sub_filter:
-            custom_where.append("COALESCE(sub_profile, 'General') = %s")
-            custom_params.append(sub_filter)
 
-        custom_sql = f"""
-            SELECT id, company_name, role, source, package_info,
-                   COALESCE(profile_category, 'Other') AS profile_category,
-                   COALESCE(sub_profile, 'General') AS sub_profile,
-                   COALESCE(skills_json, '[]') AS skills_json
-            FROM custom_jds
-            WHERE {' AND '.join(custom_where)}
-        """
-        custom_rows = db.execute(custom_sql, custom_params).fetchall()
+    if uid != 0:
+        with db_connection() as db:
+            st_rows = db.execute(
+                "SELECT proforma_id FROM user_tracking WHERE user_id = %s AND visitor_id = %s AND is_starred = 1",
+                (uid, visitor_id),
+            ).fetchall()
+            starred_ids = {r["proforma_id"] for r in st_rows}
+
+            if not payload.starred_only:
+                custom_where = ["user_id = %s", "visitor_id = %s"]
+                custom_params: list = [uid, visitor_id]
+                if has_profile_filter:
+                    custom_where.append("COALESCE(profile_category, 'Other') = %s")
+                    custom_params.append(profile_filter)
+                if has_sub_filter:
+                    custom_where.append("COALESCE(sub_profile, 'General') = %s")
+                    custom_params.append(sub_filter)
+
+                custom_sql = f"""
+                    SELECT id, company_name, role, source, package_info,
+                           COALESCE(profile_category, 'Other') AS profile_category,
+                           COALESCE(sub_profile, 'General') AS sub_profile,
+                           COALESCE(skills_json, '[]') AS skills_json
+                    FROM custom_jds
+                    WHERE {' AND '.join(custom_where)}
+                """
+                custom_rows = db.execute(custom_sql, custom_params).fetchall()
 
     candidates = []
-    for source_name, rows in (
-        ("ras", db.execute(ras_sql, ras_params).fetchall()),
-        ("custom", custom_rows),
-    ):
-        for r in rows:
-            req_skills = _parse_skills_json(r["skills_json"])
-            match_pct, matched, missing = _score_skills(req_skills, user_set)
-            total_req = len(set(req_skills))
-            candidates.append({
-                "source": source_name,
-                "id": r["id"],
-                "company_name": r["company_name"] or "",
-                "role": r["role"] or "",
-                "profile": r["profile"] if source_name == "ras" else (r["source"] or "custom"),
-                "profile_category": r["profile_category"],
-                "sub_profile": r["sub_profile"],
-                "package_info": r["package_info"] or "",
-                "is_starred": bool(r["is_starred"]) if source_name == "ras" else False,
-                "is_scored": total_req > 0,
-                "match_pct": match_pct,
-                "total_required": total_req,
-                "matched_count": len(matched),
-                "missing_count": len(missing),
-                "matched_skills": matched,
-                "missing_skills": missing,
-            })
+    for r in _get_ras_matcher_cache():
+        if has_profile_filter and r["profile_category"] != profile_filter:
+            continue
+        if has_sub_filter and r["sub_profile"] != sub_filter:
+            continue
+        is_starred = r["id"] in starred_ids
+        if payload.starred_only and not is_starred:
+            continue
+        req_skills = r["skills"]
+        match_pct, matched, missing = _score_skills(req_skills, user_set)
+        total_req = len(set(req_skills))
+        candidates.append({
+            "source": "ras",
+            "id": r["id"],
+            "company_name": r["company_name"],
+            "role": r["role"],
+            "profile": r["profile"],
+            "profile_category": r["profile_category"],
+            "sub_profile": r["sub_profile"],
+            "package_info": r["package_info"],
+            "is_starred": is_starred,
+            "is_scored": total_req > 0,
+            "match_pct": match_pct,
+            "total_required": total_req,
+            "matched_count": len(matched),
+            "missing_count": len(missing),
+            "matched_skills": matched,
+            "missing_skills": missing,
+        })
+
+    for r in custom_rows:
+        req_skills = _parse_skills_json(r["skills_json"])
+        match_pct, matched, missing = _score_skills(req_skills, user_set)
+        total_req = len(set(req_skills))
+        candidates.append({
+            "source": "custom",
+            "id": r["id"],
+            "company_name": r["company_name"] or "",
+            "role": r["role"] or "",
+            "profile": r["source"] or "custom",
+            "profile_category": r["profile_category"],
+            "sub_profile": r["sub_profile"],
+            "package_info": r["package_info"] or "",
+            "is_starred": False,
+            "is_scored": total_req > 0,
+            "match_pct": match_pct,
+            "total_required": total_req,
+            "matched_count": len(matched),
+            "missing_count": len(missing),
+            "matched_skills": matched,
+            "missing_skills": missing,
+        })
 
     candidates.sort(
         key=lambda item: (
