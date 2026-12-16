@@ -138,3 +138,4 @@ Deployed **JDLens** (frontend on Cloudflare Pages) and the hardened **FastAPI** 
 - **Default sample resume:** Preloaded 15 sample resume skills on first visit in guestStorage.js while keeping Reset My Data clearing back to 0%.
 - **Speed optimization:** Cached slim proforma list metadata with precomputed CTC and location in proformas.py so list requests avoid fetching full JD text blobs.
 - **DB connection pooling & zero-DB warm guest reads:** Added an in-process LifoQueue Neon connection pool in db.py, removed eager DB checkout from guest get_current_user in auth.py, bypassed DB queries for warm guest reads in proformas.py/analytics.py/matcher.py, and consolidated chat.py to a single pooled checkout with async telemetry logging.
+- **Final verification & dynamic badge:** Verified warm Render latencies (proformas 0.409s, analytics 0.943s, SQL chat 1.502s) and updated App.jsx header badge to display live corpus count.

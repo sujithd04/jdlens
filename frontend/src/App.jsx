@@ -297,7 +297,7 @@ export default function App() {
               JDLens
             </span>
             <span className="hidden rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-[10px] font-medium text-cyan-300 lg:inline-flex">
-              Public Demo • Powered by 200 open-source sample JDs
+              Public Demo • Powered by {analyticsSnapshot?.total_proformas ?? 121} curated multi-field JDs
             </span>
           </div>
 
@@ -372,7 +372,7 @@ export default function App() {
       </header>
 
       <div className="border-b border-zinc-800/70 bg-zinc-900/50 px-4 py-1.5 text-center text-[11px] text-cyan-300 lg:hidden">
-        Public Demo • Powered by 200 open-source sample JDs
+        Public Demo • Powered by {analyticsSnapshot?.total_proformas ?? 121} curated multi-field JDs
       </div>
 
       <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
