@@ -1,0 +1,21 @@
+# Never commit scraped placement data or local databases
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.jsonl
+profile_summary.txt
+code_dump.txt
+.env
+.env.*
+!.env.example
+
+# Build & environment caches
+__pycache__/
+*.pyc
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.vscode/
+.wrangler/

@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+data/
+*.db
+*.sqlite*
+frontend/
+eval/
+docs/
+__pycache__/
+*.pyc
+.venv/
+venv/
