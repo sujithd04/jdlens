@@ -3,6 +3,7 @@ import hmac
 import os
 import secrets
 import time
+import uuid
 from typing import Optional
 import psycopg
 from fastapi import Depends, Header, HTTPException
@@ -67,6 +68,18 @@ def extract_bearer_token(authorization: Optional[str]) -> Optional[str]:
     return None
 
 
+NIL_VISITOR_ID = "00000000-0000-0000-0000-000000000000"
+
+
+def parse_visitor_id(raw: Optional[str]) -> str:
+    if not raw:
+        return NIL_VISITOR_ID
+    try:
+        return str(uuid.UUID(raw.strip()))
+    except (ValueError, AttributeError):
+        return NIL_VISITOR_ID
+
+
 GUEST_USER = {
     "id": 0,
     "username": "guest",
@@ -78,11 +91,13 @@ GUEST_USER = {
 
 def get_current_user(
     authorization: Optional[str] = Header(default=None),
+    x_visitor_id: Optional[str] = Header(default=None, alias="X-Visitor-Id"),
     db: psycopg.Connection = Depends(get_db),
 ) -> dict:
+    visitor_id = parse_visitor_id(x_visitor_id)
     raw_token = extract_bearer_token(authorization)
     if not raw_token:
-        return dict(GUEST_USER)
+        return {**GUEST_USER, "visitor_id": visitor_id}
 
     token_hash = hash_token(raw_token)
     now = int(time.time())
@@ -100,16 +115,17 @@ def get_current_user(
         if row:
             db.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash,))
             db.commit()
-        return dict(GUEST_USER)
+        return {**GUEST_USER, "visitor_id": visitor_id}
 
     if row["status"] != "approved":
-        return dict(GUEST_USER)
+        return {**GUEST_USER, "visitor_id": visitor_id}
 
     return {
         "id": row["id"],
         "username": row["username"],
         "role": row["role"],
         "status": row["status"],
+        "visitor_id": visitor_id,
     }
 
 

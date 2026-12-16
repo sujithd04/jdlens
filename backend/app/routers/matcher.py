@@ -84,6 +84,7 @@ def check_match(
     db: psycopg.Connection = Depends(get_db),
 ):
     uid = current_user["id"]
+    visitor_id = current_user["visitor_id"]
     source = (payload.source or "").strip().lower()
     if source not in {"ras", "custom"}:
         raise HTTPException(
@@ -98,9 +99,9 @@ def check_match(
                    COALESCE(sub_profile, 'General') AS sub_profile,
                    skills_json
             FROM custom_jds
-            WHERE id = %s AND user_id = %s
+            WHERE id = %s AND user_id = %s AND visitor_id = %s
             """,
-            (payload.item_id, uid),
+            (payload.item_id, uid, visitor_id),
         ).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Custom JD not found")
@@ -157,6 +158,7 @@ def rank_proformas(
     db: psycopg.Connection = Depends(get_db),
 ):
     uid = current_user["id"]
+    visitor_id = current_user["visitor_id"]
     user_set = _normalize_user_skills(payload.user_skills)
     profile_filter = (payload.profile or "All").strip()
     sub_filter = (payload.sub_profile or "All").strip()
@@ -164,7 +166,7 @@ def rank_proformas(
     has_sub_filter = bool(sub_filter and sub_filter.lower() != "all")
 
     ras_where = []
-    ras_params: list = [uid]
+    ras_params: list = [uid, visitor_id]
     if has_profile_filter:
         ras_where.append("COALESCE(pi.profile_category, 'Other') = %s")
         ras_params.append(profile_filter)
@@ -182,15 +184,15 @@ def rank_proformas(
                COALESCE(t.is_starred, 0) AS is_starred
         FROM proformas p
         LEFT JOIN proforma_index pi ON p.id = pi.proforma_id
-        LEFT JOIN user_tracking t ON p.id = t.proforma_id AND t.user_id = %s
+        LEFT JOIN user_tracking t ON p.id = t.proforma_id AND t.user_id = %s AND t.visitor_id = %s
     """
     if ras_where:
         ras_sql += " WHERE " + " AND ".join(ras_where)
 
     custom_rows = []
     if not payload.starred_only:
-        custom_where = ["user_id = %s"]
-        custom_params: list = [uid]
+        custom_where = ["user_id = %s", "visitor_id = %s"]
+        custom_params: list = [uid, visitor_id]
         if has_profile_filter:
             custom_where.append("COALESCE(profile_category, 'Other') = %s")
             custom_params.append(profile_filter)

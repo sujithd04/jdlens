@@ -3,11 +3,38 @@
  */
 
 export const GUEST_KEYS = {
+  VISITOR_ID: "jdlens_visitor_id",
   SKILLS: "jdlens_guest_skills",
   STARS: "jdlens_guest_stars",
   NOTES: "jdlens_guest_notes",
   CUSTOM_JDS: "jdlens_guest_custom_jds",
 };
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function generateUuid() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    const v = ch === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+export function getOrCreateVisitorId() {
+  try {
+    const existing = (localStorage.getItem(GUEST_KEYS.VISITOR_ID) || "").trim();
+    if (UUID_RE.test(existing)) return existing;
+    const fresh = generateUuid();
+    localStorage.setItem(GUEST_KEYS.VISITOR_ID, fresh);
+    return fresh;
+  } catch {
+    return generateUuid();
+  }
+}
 
 function readJson(key, fallback) {
   try {
@@ -144,6 +171,8 @@ export function clearAllGuestData() {
       }
     }
     keysToRemove.forEach((k) => localStorage.removeItem(k));
+    const freshVisitorId = generateUuid();
+    localStorage.setItem(GUEST_KEYS.VISITOR_ID, freshVisitorId);
   } catch {
     // ignore storage errors
   }

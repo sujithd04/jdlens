@@ -180,14 +180,21 @@ def init_app_tables() -> None:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS user_tracking (
                 user_id INTEGER NOT NULL,
+                visitor_id TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
                 proforma_id INTEGER NOT NULL,
                 status TEXT NOT NULL DEFAULT 'unreviewed',
                 is_starred INTEGER NOT NULL DEFAULT 0,
                 notes TEXT NOT NULL DEFAULT '',
                 updated_at TIMESTAMPTZ DEFAULT NOW(),
-                PRIMARY KEY (user_id, proforma_id)
+                PRIMARY KEY (user_id, visitor_id, proforma_id)
             )
         """)
+        conn.execute(
+            "ALTER TABLE user_tracking ADD COLUMN IF NOT EXISTS visitor_id TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_user_tracking_visitor ON user_tracking(visitor_id, proforma_id);"
+        )
 
         conn.execute("""
             CREATE TABLE IF NOT EXISTS user_skills (
@@ -202,6 +209,7 @@ def init_app_tables() -> None:
             CREATE TABLE IF NOT EXISTS custom_jds (
                 id SERIAL PRIMARY KEY,
                 user_id INTEGER NOT NULL,
+                visitor_id TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
                 company_name TEXT NOT NULL,
                 role TEXT NOT NULL,
                 source TEXT NOT NULL DEFAULT 'Other',
@@ -213,7 +221,11 @@ def init_app_tables() -> None:
                 created_at TIMESTAMPTZ DEFAULT NOW()
             )
         """)
+        conn.execute(
+            "ALTER TABLE custom_jds ADD COLUMN IF NOT EXISTS visitor_id TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';"
+        )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_custom_jds_user ON custom_jds(user_id);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_custom_jds_visitor ON custom_jds(visitor_id);")
 
         conn.execute("""
             CREATE TABLE IF NOT EXISTS app_meta (
@@ -261,11 +273,16 @@ def init_app_tables() -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_rag_chunks_profile ON rag_chunks(profile);"
         )
+        conn.execute("ALTER TABLE rag_chunks ADD COLUMN IF NOT EXISTS visitor_id TEXT NULL;")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_rag_chunks_visitor ON rag_chunks(visitor_id);"
+        )
 
         conn.execute("""
             CREATE TABLE IF NOT EXISTS rag_cache (
                 cache_key TEXT PRIMARY KEY,
                 user_id INTEGER NOT NULL,
+                visitor_id TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
                 query_text TEXT NOT NULL,
                 answer_text TEXT NOT NULL,
                 citations_json TEXT NOT NULL DEFAULT '[]',
@@ -274,11 +291,16 @@ def init_app_tables() -> None:
                 created_at TIMESTAMPTZ DEFAULT NOW()
             )
         """)
+        conn.execute(
+            "ALTER TABLE rag_cache ADD COLUMN IF NOT EXISTS visitor_id TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';"
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_rag_cache_visitor ON rag_cache(visitor_id);")
 
         conn.execute("""
             CREATE TABLE IF NOT EXISTS rag_logs (
                 id BIGSERIAL PRIMARY KEY,
                 user_id INTEGER NULL,
+                visitor_id TEXT NULL,
                 query_text TEXT NOT NULL,
                 route TEXT NOT NULL DEFAULT 'rag',
                 cache_hit BOOLEAN NOT NULL DEFAULT FALSE,
@@ -295,7 +317,9 @@ def init_app_tables() -> None:
                 created_at TIMESTAMPTZ DEFAULT NOW()
             )
         """)
+        conn.execute("ALTER TABLE rag_logs ADD COLUMN IF NOT EXISTS visitor_id TEXT NULL;")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_rag_logs_created ON rag_logs(created_at DESC);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_rag_logs_visitor ON rag_logs(visitor_id);")
 
         conn.commit()
     finally:

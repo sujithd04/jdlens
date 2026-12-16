@@ -1,3 +1,5 @@
+import { getOrCreateVisitorId } from "./guestStorage";
+
 const API_BASE = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
 const TOKEN_KEY = "jdlens_auth_token";
 const USER_KEY = "jdlens_cached_user";
@@ -44,9 +46,11 @@ export function clearAuthToken() {
 
 async function request(path, options = {}) {
   const token = getAuthToken();
+  const visitorId = getOrCreateVisitorId();
   const hasBody = options.body !== undefined;
   const headers = {
     ...(hasBody ? { "Content-Type": "application/json" } : {}),
+    "X-Visitor-Id": visitorId,
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {}),
   };
@@ -188,10 +192,12 @@ export async function streamChat({
   signal,
 }) {
   const token = getAuthToken();
+  const visitorId = getOrCreateVisitorId();
   const res = await fetch(`${API_BASE}/api/chat`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      "X-Visitor-Id": visitorId,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({ query, profile }),
