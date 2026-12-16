@@ -115,7 +115,7 @@ def require_admin_secret(
     if not secret:
         raise HTTPException(
             status_code=403,
-            detail="Admin endpoints are disabled (ADMIN_SECRET is not configured).",
+            detail="Admin endpoints are disabled.",
         )
     if not x_admin_key or not hmac.compare_digest(x_admin_key.strip(), secret):
         raise HTTPException(

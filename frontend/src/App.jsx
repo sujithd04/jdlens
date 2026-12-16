@@ -187,7 +187,7 @@ export default function App() {
         .catch(() => {});
     }
 
-    if (user.role === "admin") {
+    if (import.meta.env.VITE_ENABLE_ADMIN === "true" && user.role === "admin") {
       api
         .listUsers()
         .then((res) => {
@@ -323,7 +323,7 @@ export default function App() {
   }, []);
 
   const navItems = useMemo(() => {
-    if (user?.role === "admin") {
+    if (import.meta.env.VITE_ENABLE_ADMIN === "true" && user?.role === "admin") {
       return [
         ...BASE_NAV_ITEMS,
         { id: "admin", label: "Admin", icon: ShieldCheck },
@@ -550,9 +550,11 @@ export default function App() {
             onOpenProforma={handleOpenProforma}
           />
         </div>
-        {activeTab === "admin" && user.role === "admin" && (
-          <AdminTab onPendingCountChange={setPendingUserCount} />
-        )}
+        {import.meta.env.VITE_ENABLE_ADMIN === "true" &&
+          activeTab === "admin" &&
+          user.role === "admin" && (
+            <AdminTab onPendingCountChange={setPendingUserCount} />
+          )}
       </main>
 
       <AddJdModal

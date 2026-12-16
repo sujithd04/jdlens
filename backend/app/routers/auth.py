@@ -60,7 +60,7 @@ def register(payload: AuthCredentials, db: psycopg.Connection = Depends(get_db))
     existing_count = db.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"]
     is_first = existing_count == 0
     role = "admin" if is_first else "user"
-    status = "approved" if is_first else "pending"
+    status = "approved"
     pw_hash = hash_password(password)
 
     try:
@@ -85,20 +85,16 @@ def register(payload: AuthCredentials, db: psycopg.Connection = Depends(get_db))
         "status": status,
     }
 
-    if is_first:
-        token = create_session(db, user_id)
-        return {
-            "status": "approved",
-            "token": token,
-            "user": user_obj,
-            "message": "Admin account created! You are signed in.",
-        }
-
+    token = create_session(db, user_id)
     return {
-        "status": "pending",
-        "token": None,
+        "status": "approved",
+        "token": token,
         "user": user_obj,
-        "message": "Account created! Wait for admin approval before signing in.",
+        "message": (
+            "Admin account created! You are signed in."
+            if is_first
+            else "Account created! You are signed in."
+        ),
     }
 
 
