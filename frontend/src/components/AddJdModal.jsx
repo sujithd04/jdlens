@@ -9,7 +9,6 @@ import {
   PlusCircle,
   RotateCcw,
   Sparkles,
-  Wand2,
   X,
 } from "lucide-react";
 import { api } from "../api";
@@ -179,61 +178,63 @@ export default function AddJdModal({
     setResult(null);
   };
 
+  const removeSkillFromCsv = (currentText, skillToRemove, setter) => {
+    const next = parseCsvSkills(currentText).filter((s) => s !== skillToRemove);
+    setter(next.join(", "));
+  };
+
+  const parsedRequiredSkills = parseCsvSkills(requiredSkillsText);
+  const parsedPreferredSkills = parseCsvSkills(preferredSkillsText);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-light-ink-navy/40 p-4 sm:p-6 dark:bg-dark-canvas/75"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-jd-modal-title"
+      aria-describedby="add-jd-modal-desc"
     >
-      <div
-        className="flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl"
+      <section
+        className="flex max-h-[92vh] w-full max-w-[680px] flex-col overflow-hidden rounded-card border border-light-outline bg-light-surface shadow-xl dark:border-dark-outline dark:bg-dark-surface"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Pinned Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-zinc-800 px-5 py-3">
+        {/* Modal Header */}
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-light-outline p-5 sm:p-6 dark:border-dark-outline">
           <div>
             <h2
               id="add-jd-modal-title"
-              className="text-sm font-semibold tracking-tight text-zinc-100"
+              className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface"
             >
-              Add Off-Campus JD
+              Add Custom JD
             </h2>
-            <p className="text-[11px] text-zinc-400">
-              Private to your account — auto-fill from PDF or pasted text, verify fields, and index into RAG Chat.
+            <p
+              id="add-jd-modal-desc"
+              className="mt-1 font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted"
+            >
+              Upload a PDF/TXT file or paste JD text to auto-extract skills and save locally to your browser
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+            className="cursor-pointer rounded-lg p-1.5 text-light-on-surface-muted transition-colors duration-100 ease-out hover:bg-light-surface-subtle hover:text-light-on-surface dark:text-dark-on-surface-muted dark:hover:bg-dark-surface-subtle dark:hover:text-dark-on-surface"
             aria-label="Close modal"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
-        </div>
+        </header>
 
-        {/* Scrollable Middle (compact so everything fits cleanly without clipping) */}
+        {/* Scrollable Modal Body */}
         <form
           id="add-jd-form"
           onSubmit={handleSubmit}
-          className="flex-1 min-h-0 space-y-3 overflow-y-auto px-5 py-3.5"
+          className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5 sm:p-6"
         >
-          {/* Compact AI Auto-Fill Strip */}
-          <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/8 px-3.5 py-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Wand2 className="h-4 w-4 shrink-0 text-cyan-400" />
-                <span className="text-xs font-semibold text-zinc-100">
-                  AI Auto-Fill
-                </span>
-                <span className="hidden sm:inline text-[11px] text-zinc-400">
-                  · PDF or TXT (&le; 2 MB) or pasted text
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
+          {/* Auto-Fill Dropzone */}
+          <div className="flex flex-col gap-3 rounded-lg border border-dashed border-light-outline-strong bg-light-canvas p-4 dark:border-dark-outline-strong dark:bg-dark-canvas">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -241,6 +242,10 @@ export default function AddJdModal({
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0] || null;
+                    if (f && f.size > 2 * 1024 * 1024) {
+                      setError("File must be 2 MB or smaller.");
+                      return;
+                    }
                     setPdfFile(f);
                     setError("");
                   }}
@@ -248,14 +253,26 @@ export default function AddJdModal({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-cyan-400/60 hover:text-cyan-200"
-                  title={pdfFile ? pdfFile.name : "Upload JD PDF or TXT"}
+                  className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-light-outline bg-light-surface text-light-on-surface-muted transition-colors duration-100 hover:border-light-primary hover:text-light-primary dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface-muted dark:hover:border-dark-primary dark:hover:text-dark-primary"
+                  aria-label="Browse JD file"
                 >
-                  <FileUp className="h-3.5 w-3.5 text-cyan-400" />
-                  <span className="max-w-[160px] truncate">
-                    {pdfFile ? pdfFile.name : "Upload PDF / TXT"}
-                  </span>
+                  <FileUp className="h-5 w-5" />
                 </button>
+                <div className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="block max-w-[260px] cursor-pointer truncate text-left font-label text-label-lg text-light-on-surface hover:text-light-primary dark:text-dark-on-surface dark:hover:text-dark-primary"
+                  >
+                    {pdfFile ? pdfFile.name : "Drop a JD file here or browse"}
+                  </button>
+                  <p className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                    .pdf or .txt, max 2 MB
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
                 {pdfFile && (
                   <button
                     type="button"
@@ -263,10 +280,10 @@ export default function AddJdModal({
                       setPdfFile(null);
                       if (fileInputRef.current) fileInputRef.current.value = "";
                     }}
-                    className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                    aria-label="Remove PDF"
+                    className="cursor-pointer rounded-lg p-1.5 text-light-on-surface-muted hover:bg-light-surface-subtle hover:text-light-on-surface dark:text-dark-on-surface-muted dark:hover:bg-dark-surface-subtle dark:hover:text-dark-on-surface"
+                    aria-label="Remove file"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" />
                   </button>
                 )}
 
@@ -274,63 +291,64 @@ export default function AddJdModal({
                   type="button"
                   onClick={handleAutoFill}
                   disabled={parsing || (!pdfFile && fullText.trim().length < 30)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-label text-label-lg text-light-on-surface transition-colors duration-100 ease-out hover:border-light-outline-strong hover:bg-light-surface-subtle disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface dark:hover:border-dark-outline-strong dark:hover:bg-dark-surface-subtle"
                 >
                   {parsing ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin text-light-primary dark:text-dark-primary" />
                   ) : (
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <Sparkles className="h-4 w-4 text-light-primary dark:text-dark-primary" />
                   )}
-                  {parsing ? "Parsing..." : "Auto-Fill Fields"}
+                  {parsing ? "Parsing..." : "Auto-Parse with Gemini"}
                 </button>
               </div>
             </div>
-            <p className="mt-1.5 text-[11px] text-zinc-400">
+
+            <p className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
               Uploaded text is sent to Google Gemini for parsing and is not stored on our servers.
             </p>
 
             {parseNotice && (
-              <div className="mt-2 rounded-lg border border-cyan-500/25 bg-zinc-950/75 px-2.5 py-1 text-[11px] text-cyan-200">
+              <div className="rounded-lg border border-light-primary/25 bg-light-primary-soft px-3 py-1.5 font-label text-label-sm text-light-on-primary-soft dark:border-dark-primary/30 dark:bg-dark-primary-soft dark:text-dark-on-primary-soft">
                 {parseNotice}
               </div>
             )}
           </div>
 
           {error && (
-            <div className="flex items-center gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            <div className="flex items-center gap-2 rounded-lg border border-light-danger/25 bg-light-danger-soft px-3 py-2 font-body text-body-sm text-light-on-danger-soft dark:border-dark-danger/35 dark:bg-dark-danger-soft dark:text-dark-on-danger-soft">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {result && (
-            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3.5">
+            <div className="flex flex-col gap-3 rounded-lg border border-light-emerald/25 bg-light-emerald-soft p-4 dark:border-dark-emerald/35 dark:bg-dark-emerald-soft">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-light-emerald dark:text-dark-emerald" />
                   <div>
-                    <h3 className="text-xs font-semibold text-emerald-200">
+                    <h3 className="font-title text-title-sm text-light-on-emerald-soft dark:text-dark-on-emerald-soft">
                       Saved {result.company_name} — {result.role}
                     </h3>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       <span
-                        className={`rounded border px-2 py-0.5 text-[10px] font-medium ${getProfileBadgeStyle(
+                        className={`rounded-full border px-2 py-0.5 font-label text-[11px] ${getProfileBadgeStyle(
                           result.profile_category
                         )}`}
                       >
                         {result.profile_category}
                       </span>
-                      <span className="rounded border border-orange-500/35 bg-orange-500/12 px-2 py-0.5 text-[10px] font-medium text-orange-300">
+                      <span className="rounded-full bg-light-surface px-2 py-0.5 font-label text-[11px] text-light-on-surface dark:bg-dark-surface dark:text-dark-on-surface">
                         {result.sub_profile}
                       </span>
                       {result.rag_indexed ? (
-                        <span className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-medium text-cyan-200">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-light-primary-soft px-2 py-0.5 font-label text-[11px] text-light-on-primary-soft dark:bg-dark-primary-soft dark:text-dark-on-primary-soft">
                           <Bot className="h-3 w-3" />
                           Indexed {result.indexed_chunks} chunks in RAG Chat
                         </span>
                       ) : (
-                        <span className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-200">
-                          Saved (RAG skipped: {result.rag_error || "empty text"})
+                        <span className="rounded-full bg-light-surface px-2 py-0.5 font-label text-[11px] text-light-on-surface-muted dark:bg-dark-surface dark:text-dark-on-surface-muted">
+                          Saved locally in browser
                         </span>
                       )}
                     </div>
@@ -340,7 +358,7 @@ export default function AddJdModal({
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-zinc-950/70 px-2.5 py-1 text-[11px] font-medium text-emerald-200 transition hover:bg-zinc-900"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-light-outline bg-light-surface px-2.5 py-1 font-label text-label-sm text-light-on-surface transition-colors duration-100 hover:bg-light-surface-subtle dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface dark:hover:bg-dark-surface-subtle"
                 >
                   <RotateCcw className="h-3 w-3" />
                   Add Another
@@ -348,7 +366,7 @@ export default function AddJdModal({
               </div>
 
               {result.skills.length > 0 && (
-                <div className="mt-2.5 flex flex-wrap gap-1 border-t border-emerald-500/20 pt-2">
+                <div className="flex flex-wrap gap-1.5 border-t border-light-emerald/20 pt-2.5 dark:border-dark-emerald/20">
                   {result.skills.map((skill) => (
                     <button
                       key={skill}
@@ -363,7 +381,7 @@ export default function AddJdModal({
                           });
                         }
                       }}
-                      className="inline-flex items-center gap-1 rounded border border-teal-500/35 bg-zinc-950/80 px-2 py-0.5 text-[11px] font-medium text-teal-300 transition hover:border-teal-400 hover:bg-teal-500/15"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-light-outline bg-light-surface px-2.5 py-0.5 font-label text-label-sm text-light-on-surface transition-colors duration-100 hover:border-light-primary hover:text-light-primary dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface dark:hover:border-dark-primary dark:hover:text-dark-primary"
                     >
                       <span>{skill}</span>
                       <ArrowUpRight className="h-3 w-3 opacity-75" />
@@ -374,110 +392,75 @@ export default function AddJdModal({
             </div>
           )}
 
-          {/* Row 1: Company + Role */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="modal-jd-company"
-                className="mb-1 block text-[11px] font-medium text-zinc-300"
-              >
-                Company <span className="text-rose-400">*</span>
-              </label>
+          {/* 2-Column Form Grid */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                Company Name <span className="text-light-danger dark:text-dark-danger">*</span>
+              </span>
               <input
                 id="modal-jd-company"
                 type="text"
                 required
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
-                placeholder="e.g. Razorpay, Sarvam AI"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
+                placeholder="e.g. Acme Systems"
+                className="w-full rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-muted focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-soft dark:border-dark-outline dark:bg-dark-canvas dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:focus:border-dark-primary dark:focus:ring-dark-primary-soft"
               />
-            </div>
+            </label>
 
-            <div>
-              <label
-                htmlFor="modal-jd-role"
-                className="mb-1 block text-[11px] font-medium text-zinc-300"
-              >
-                Role <span className="text-rose-400">*</span>
-              </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                Role Title <span className="text-light-danger dark:text-dark-danger">*</span>
+              </span>
               <input
                 id="modal-jd-role"
                 type="text"
                 required
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                placeholder="e.g. SDE-1 Backend, AI Engineer"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
+                placeholder="e.g. Backend Software Engineer"
+                className="w-full rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-muted focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-soft dark:border-dark-outline dark:bg-dark-canvas dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:focus:border-dark-primary dark:focus:ring-dark-primary-soft"
               />
-            </div>
-          </div>
+            </label>
 
-          {/* Row 2: CTC, Location, Deadline, Source (4-column compact row) */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div>
-              <label
-                htmlFor="modal-jd-package"
-                className="mb-1 block text-[11px] font-medium text-zinc-300"
-              >
-                CTC / Package
-              </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                Compensation / Package
+              </span>
               <input
                 id="modal-jd-package"
                 type="text"
                 value={packageInfo}
                 onChange={(e) => setPackageInfo(e.target.value)}
                 placeholder="Blank if omitted"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
+                className="w-full rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-muted focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-soft dark:border-dark-outline dark:bg-dark-canvas dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:focus:border-dark-primary dark:focus:ring-dark-primary-soft"
               />
-            </div>
+            </label>
 
-            <div>
-              <label
-                htmlFor="modal-jd-location"
-                className="mb-1 block text-[11px] font-medium text-zinc-300"
-              >
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
                 Location
-              </label>
+              </span>
               <input
                 id="modal-jd-location"
                 type="text"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="Bengaluru / Remote"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
+                className="w-full rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-muted focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-soft dark:border-dark-outline dark:bg-dark-canvas dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:focus:border-dark-primary dark:focus:ring-dark-primary-soft"
               />
-            </div>
+            </label>
 
-            <div>
-              <label
-                htmlFor="modal-jd-deadline"
-                className="mb-1 block text-[11px] font-medium text-zinc-300"
-              >
-                Deadline
-              </label>
-              <input
-                id="modal-jd-deadline"
-                type="text"
-                value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
-                placeholder="e.g. 25 Dec 2026"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="modal-jd-source"
-                className="mb-1 block text-[11px] font-medium text-zinc-300"
-              >
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
                 Source
-              </label>
+              </span>
               <select
                 id="modal-jd-source"
                 value={source}
                 onChange={(e) => setSource(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-cyan-400"
+                className="w-full cursor-pointer rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:border-dark-outline dark:bg-dark-canvas dark:text-dark-on-surface dark:focus:border-dark-primary dark:focus-visible:ring-dark-primary"
               >
                 {SOURCE_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
@@ -485,17 +468,29 @@ export default function AddJdModal({
                   </option>
                 ))}
               </select>
-            </div>
-          </div>
+            </label>
 
-          {/* Row 3: Required & Preferred Skills */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                Deadline
+              </span>
+              <input
+                id="modal-jd-deadline"
+                type="text"
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
+                placeholder="e.g. 25 Dec 2026"
+                className="w-full rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-muted focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-soft dark:border-dark-outline dark:bg-dark-canvas dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:focus:border-dark-primary dark:focus:ring-dark-primary-soft"
+              />
+            </label>
+
+            {/* Required Skills */}
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
               <label
                 htmlFor="modal-jd-req-skills"
-                className="mb-1 block text-[11px] font-medium text-zinc-300"
+                className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
               >
-                Required Skills (comma-separated)
+                Extracted Required Skills (comma-separated)
               </label>
               <input
                 id="modal-jd-req-skills"
@@ -503,14 +498,41 @@ export default function AddJdModal({
                 value={requiredSkillsText}
                 onChange={(e) => setRequiredSkillsText(e.target.value)}
                 placeholder="e.g. Python, FastAPI, PostgreSQL"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
+                className="w-full rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-muted focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-soft dark:border-dark-outline dark:bg-dark-canvas dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:focus:border-dark-primary dark:focus:ring-dark-primary-soft"
               />
+              {parsedRequiredSkills.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {parsedRequiredSkills.map((sk) => (
+                    <span
+                      key={sk}
+                      className="inline-flex items-center gap-1 rounded-full bg-light-emerald-soft px-2.5 py-0.5 font-label text-label-sm text-light-on-emerald-soft dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft"
+                    >
+                      {sk}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          removeSkillFromCsv(
+                            requiredSkillsText,
+                            sk,
+                            setRequiredSkillsText
+                          )
+                        }
+                        aria-label={`Remove ${sk}`}
+                        className="cursor-pointer hover:opacity-75"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <div>
+            {/* Preferred Skills */}
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
               <label
                 htmlFor="modal-jd-pref-skills"
-                className="mb-1 block text-[11px] font-medium text-zinc-300"
+                className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
               >
                 Preferred Skills (comma-separated)
               </label>
@@ -520,37 +542,60 @@ export default function AddJdModal({
                 value={preferredSkillsText}
                 onChange={(e) => setPreferredSkillsText(e.target.value)}
                 placeholder="e.g. Docker, Kubernetes, LangChain"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
+                className="w-full rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-muted focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-soft dark:border-dark-outline dark:bg-dark-canvas dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:focus:border-dark-primary dark:focus:ring-dark-primary-soft"
               />
+              {parsedPreferredSkills.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {parsedPreferredSkills.map((sk) => (
+                    <span
+                      key={sk}
+                      className="inline-flex items-center gap-1 rounded-full bg-light-primary-soft px-2.5 py-0.5 font-label text-label-sm text-light-on-primary-soft dark:bg-dark-primary-soft dark:text-dark-on-primary-soft"
+                    >
+                      {sk}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          removeSkillFromCsv(
+                            preferredSkillsText,
+                            sk,
+                            setPreferredSkillsText
+                          )
+                        }
+                        aria-label={`Remove ${sk}`}
+                        className="cursor-pointer hover:opacity-75"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
-          </div>
 
-          {/* Row 4: Full JD Text */}
-          <div>
-            <label
-              htmlFor="modal-jd-text"
-              className="mb-1 block text-[11px] font-medium text-zinc-300"
-            >
-              Full JD Text <span className="text-rose-400">*</span>
+            {/* Full Job Description Textarea */}
+            <label className="flex flex-col gap-1 sm:col-span-2">
+              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                Full Job Description <span className="text-light-danger dark:text-dark-danger">*</span>
+              </span>
+              <textarea
+                id="modal-jd-text"
+                required
+                rows={4}
+                value={fullText}
+                onChange={(e) => setFullText(e.target.value)}
+                placeholder="Paste raw JD text here (then click Auto-Parse with Gemini above), or upload a PDF/TXT to extract it automatically..."
+                className="w-full rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-body text-body-sm leading-relaxed text-light-on-surface placeholder:text-light-on-surface-muted focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-soft dark:border-dark-outline dark:bg-dark-canvas dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:focus:border-dark-primary dark:focus:ring-dark-primary-soft"
+              />
             </label>
-            <textarea
-              id="modal-jd-text"
-              required
-              rows={5}
-              value={fullText}
-              onChange={(e) => setFullText(e.target.value)}
-              placeholder="Paste raw JD text here (then click Auto-Fill Fields above), or upload a PDF to extract it automatically..."
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-2 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
-            />
           </div>
         </form>
 
-        {/* Pinned Footer */}
-        <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-zinc-800 px-5 py-3">
+        {/* Modal Footer */}
+        <footer className="flex shrink-0 items-center justify-end gap-3 border-t border-light-outline bg-light-canvas px-5 py-4 sm:px-6 dark:border-dark-outline dark:bg-dark-canvas">
           <button
             type="button"
             onClick={handleReset}
-            className="rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+            className="cursor-pointer rounded-lg px-4 py-2 font-label text-label-lg text-light-on-surface-muted transition-colors duration-100 ease-out hover:bg-light-surface-subtle hover:text-light-on-surface dark:text-dark-on-surface-muted dark:hover:bg-dark-surface-subtle dark:hover:text-dark-on-surface"
           >
             Clear
           </button>
@@ -558,17 +603,17 @@ export default function AddJdModal({
             type="submit"
             form="add-jd-form"
             disabled={submitting}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-light-primary px-4 py-2 font-label text-label-lg text-light-on-primary transition-opacity duration-100 ease-out hover:opacity-90 disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
           >
             {submitting ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <PlusCircle className="h-3.5 w-3.5" />
             )}
-            {submitting ? "Saving & Indexing..." : "Save & Index for RAG Chat"}
+            {submitting ? "Saving..." : "Save Custom JD"}
           </button>
-        </div>
-      </div>
+        </footer>
+      </section>
     </div>
   );
 }

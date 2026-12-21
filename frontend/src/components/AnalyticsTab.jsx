@@ -1,57 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from "recharts";
-import {
   AlertCircle,
   ArrowRight,
+  Briefcase,
+  CheckCircle2,
   Loader2,
   RefreshCw,
-  Target,
 } from "lucide-react";
 import { api } from "../api";
 import ProfileFilterBar, { getProfileBadgeStyle } from "./ProfileFilterBar";
-
-function SkillTooltip({ active, payload }) {
-  if (!active || !payload || !payload.length) return null;
-  const item = payload[0]?.payload;
-  if (!item) return null;
-  return (
-    <div className="rounded-lg border border-zinc-700 bg-zinc-900/95 px-3 py-2 text-xs shadow-xl backdrop-blur">
-      <div className="flex items-center justify-between gap-4">
-        <span className="font-semibold text-zinc-100">{item.name}</span>
-        <span
-          className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-            item.known
-              ? "bg-emerald-500/20 text-emerald-300"
-              : "bg-amber-500/20 text-amber-300"
-          }`}
-        >
-          {item.known ? "Known" : "Gap"}
-        </span>
-      </div>
-      <div className="mt-1.5 flex items-center gap-3 text-zinc-400">
-        <span>
-          Demand:{" "}
-          <strong className="font-mono text-zinc-100 tabular-nums">
-            {item.count}
-          </strong>{" "}
-          roles
-        </span>
-        <span className="font-mono text-orange-400 tabular-nums">
-          {item.pct}%
-        </span>
-      </div>
-    </div>
-  );
-}
 
 export default function AnalyticsTab({
   refreshKey,
@@ -89,7 +46,7 @@ export default function AnalyticsTab({
   }, [profile, subProfile, refreshKey, fetchSummary]);
 
   const knownSet = useMemo(() => new Set(knownSkills), [knownSkills]);
-  const profileCounts = data?.profile_counts || [];
+  const profileCounts = useMemo(() => data?.profile_counts || [], [data]);
   const topSkills = useMemo(() => {
     const base = data?.top_20_skills || [];
     return base.map((s) => ({
@@ -114,31 +71,39 @@ export default function AnalyticsTab({
     [topSkills]
   );
 
+  const activeFieldCount = useMemo(
+    () => profileCounts.filter((p) => (p?.count || 0) > 0).length,
+    [profileCounts]
+  );
+
   if (loading && !data) {
     return (
-      <div className="flex h-80 flex-col items-center justify-center gap-3 text-zinc-400">
-        <Loader2 className="h-6 w-6 animate-spin text-teal-400" />
-        <p className="text-sm">Loading Market Overview...</p>
+      <div className="flex h-80 flex-col items-center justify-center gap-3 text-light-on-surface-muted dark:text-dark-on-surface-muted">
+        <Loader2 className="h-6 w-6 animate-spin text-light-primary dark:text-dark-primary" />
+        <p className="font-body text-body-md">Loading Market Overview...</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      {/* Header + Global Filter Bar */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/90 p-4">
+    <div className="flex flex-col gap-6">
+      {/* Profile Filter Bar */}
+      <section
+        aria-label="Domain profile filters"
+        className="flex flex-col gap-3 rounded-card border border-light-outline bg-light-surface p-4 dark:border-dark-outline dark:bg-dark-surface"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-lg font-semibold tracking-tight text-zinc-100">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
                 Market Overview
               </h1>
-              <span className="rounded-full border border-zinc-700 bg-zinc-950 px-2.5 py-0.5 font-mono text-[11px] text-zinc-300 tabular-nums">
+              <span className="rounded-full border border-light-outline bg-light-surface-subtle px-2.5 py-0.5 font-mono text-mono-sm text-light-on-surface-muted tabular-nums dark:border-dark-outline dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted">
                 {filteredCount} / {totalProformas} roles
               </span>
             </div>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              Inspect profile distribution, weighted readiness, and top in-demand skills. Click any bar to filter matching proformas.
+            <p className="mt-0.5 font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              Inspect profile distribution, weighted readiness, and top in-demand skills. Click any row to filter matching roles in JD Explorer.
             </p>
           </div>
 
@@ -146,14 +111,14 @@ export default function AnalyticsTab({
             type="button"
             onClick={() => fetchSummary(profile, subProfile)}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800 disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-light-outline bg-light-surface px-3 py-1.5 font-label text-label-lg text-light-on-surface transition-colors duration-100 ease-out hover:border-light-outline-strong hover:bg-light-surface-subtle disabled:opacity-50 dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface dark:hover:border-dark-outline-strong dark:hover:bg-dark-surface-subtle"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </button>
         </div>
 
-        <div className="mt-3.5 border-t border-zinc-800/80 pt-3.5">
+        <div className="border-t border-light-outline pt-3 dark:border-dark-outline">
           <ProfileFilterBar
             profile={profile}
             subProfile={subProfile}
@@ -162,194 +127,236 @@ export default function AnalyticsTab({
             onSubProfileChange={setSubProfile}
           />
         </div>
-      </div>
+      </section>
 
       {error && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+        <div className="flex items-center gap-2.5 rounded-card border border-light-danger/25 bg-light-danger-soft px-4 py-3 font-body text-body-sm text-light-on-danger-soft dark:border-dark-danger/35 dark:bg-dark-danger-soft dark:text-dark-on-danger-soft">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
+      {/* 2 KPI Cards */}
+      <section
+        aria-label="Key market metrics"
+        className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2"
+      >
+        <article className="flex h-full flex-col justify-between gap-3 rounded-card border border-light-outline bg-light-surface p-5 dark:border-dark-outline dark:bg-dark-surface">
+          <div className="flex items-center justify-between">
+            <h2 className="font-label text-label-lg text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              Indexed Roles
+            </h2>
+            <Briefcase
+              className="h-[18px] w-[18px] text-light-on-surface-muted dark:text-dark-on-surface-muted"
+              aria-hidden="true"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <p className="font-mono text-mono-xl text-light-on-surface tabular-nums dark:text-dark-on-surface">
+              {filteredCount}
+            </p>
+            <p className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              {profile !== "All"
+                ? `of ${totalProformas} total in ${profile}${
+                    subProfile !== "All" ? ` / ${subProfile}` : ""
+                  }`
+                : `across ${activeFieldCount} fields`}
+            </p>
+          </div>
+        </article>
+
+        <article className="flex h-full flex-col justify-between gap-3 rounded-card border border-light-outline bg-light-surface p-5 dark:border-dark-outline dark:bg-dark-surface">
+          <div className="flex items-center justify-between">
+            <h2 className="font-label text-label-lg text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              Weighted Readiness
+            </h2>
+            <CheckCircle2
+              className="h-[18px] w-[18px] text-light-emerald dark:text-dark-emerald"
+              aria-hidden="true"
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="font-mono text-mono-xl text-light-on-surface tabular-nums dark:text-dark-on-surface">
+                {readinessPct}%
+              </p>
+              {onEditSkills && (
+                <button
+                  type="button"
+                  onClick={onEditSkills}
+                  className="inline-flex cursor-pointer items-center gap-1 font-label text-label-md text-light-primary transition-colors duration-100 hover:underline dark:text-dark-primary"
+                >
+                  Edit My Skills
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle">
+              <div
+                className="h-full rounded-full bg-light-emerald transition-all duration-300 dark:bg-dark-emerald"
+                style={{
+                  width: `${Math.min(100, Math.max(0, readinessPct))}%`,
+                }}
+              />
+            </div>
+            <p className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              Covering{" "}
+              <strong className="font-mono font-medium text-light-on-surface tabular-nums dark:text-dark-on-surface">
+                {knownTopCount}/{topSkills.length}
+              </strong>{" "}
+              top skills ({knownSkills.length} saved in My Skills)
+            </p>
+          </div>
+        </article>
+      </section>
+
       {/* Compact Profile Breakdown Cards */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
-        {profileCounts.map((item) => {
-          const isActive = profile === item.category;
-          const pct = totalProformas
-            ? Math.round((item.count / totalProformas) * 100)
-            : 0;
-          return (
-            <button
-              key={item.category}
-              type="button"
-              onClick={() => {
-                if (isActive) {
-                  setProfile("All");
-                  setSubProfile("All");
-                } else {
-                  setProfile(item.category);
-                  setSubProfile("All");
-                }
-              }}
-              className={`group rounded-xl border p-3 text-left transition ${
-                isActive
-                  ? "border-cyan-400/70 bg-zinc-900 ring-1 ring-cyan-400/20"
-                  : "border-zinc-800 bg-zinc-900/70 hover:border-zinc-700 hover:bg-zinc-900"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1">
+      {profileCounts.length > 0 && (
+        <section
+          aria-label="Profile distribution"
+          className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8"
+        >
+          {profileCounts.map((item) => {
+            const isActive = profile === item.category;
+            const pct = totalProformas
+              ? Math.round((item.count / totalProformas) * 100)
+              : 0;
+            return (
+              <button
+                key={item.category}
+                type="button"
+                onClick={() => {
+                  if (isActive) {
+                    setProfile("All");
+                    setSubProfile("All");
+                  } else {
+                    setProfile(item.category);
+                    setSubProfile("All");
+                  }
+                }}
+                className={`cursor-pointer rounded-card border p-3 text-left transition-colors duration-100 ease-out ${
+                  isActive
+                    ? "border-light-primary bg-light-primary-soft shadow-sm dark:border-dark-primary dark:bg-dark-primary-soft"
+                    : "border-light-outline bg-light-surface hover:border-light-outline-strong dark:border-dark-outline dark:bg-dark-surface dark:hover:border-dark-outline-strong"
+                }`}
+              >
                 <span
-                  className={`truncate rounded border px-1.5 py-0.5 text-[10px] font-medium ${getProfileBadgeStyle(
+                  className={`inline-block max-w-full truncate rounded-full border px-2 py-0.5 font-label text-[11px] ${getProfileBadgeStyle(
                     item.category
                   )}`}
                 >
                   {item.category}
                 </span>
-              </div>
-              <div className="mt-2 flex items-baseline justify-between">
-                <span className="font-mono text-xl font-bold text-zinc-100 tabular-nums">
-                  {item.count}
-                </span>
-                <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-                  {pct}%
-                </span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+                <div className="mt-2.5 flex items-baseline justify-between gap-1">
+                  <span className="font-mono text-lg font-semibold text-light-on-surface tabular-nums dark:text-dark-on-surface">
+                    {item.count}
+                  </span>
+                  <span className="font-mono text-mono-sm text-light-on-surface-muted tabular-nums dark:text-dark-on-surface-muted">
+                    {pct}%
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </section>
+      )}
 
-      {/* Readiness Summary Strip (Read-Only; Single Skill Editor lives in Skill Matcher) */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/90 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 font-mono text-xs font-semibold text-emerald-400 tabular-nums">
-              <Target className="h-3.5 w-3.5" />
-              {readinessPct}% Weighted Readiness
-            </span>
-            <span className="text-xs text-zinc-400">
-              You cover{" "}
-              <strong className="font-mono text-zinc-100 tabular-nums">
-                {knownTopCount}/{topSkills.length}
-              </strong>{" "}
-              top skills ({knownSkills.length} total saved in My Skills)
-            </span>
-          </div>
+      {/* Top 20 In-Demand Skills (HTML Clickable Progress-Bar List) */}
+      <section className="grid grid-cols-12">
+        <article className="col-span-12 flex flex-col gap-4 rounded-card border border-light-outline bg-light-surface p-5 sm:p-6 dark:border-dark-outline dark:bg-dark-surface">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-light-outline pb-3 dark:border-dark-outline">
+            <div>
+              <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                Top 20 In-Demand Skills
+                {profile !== "All" ? ` · ${profile}` : ""}
+                {subProfile !== "All" ? ` / ${subProfile}` : ""}
+              </h2>
+              <p className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                Click any skill row to filter matching roles in JD Explorer.
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="hidden items-center gap-3 font-label text-label-sm text-light-on-surface-muted sm:flex dark:text-dark-on-surface-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-light-emerald dark:bg-dark-emerald" />
+                  Known
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-light-outline-strong dark:bg-dark-outline-strong" />
+                  Missing
+                </span>
+              </div>
+              <span className="font-mono text-mono-sm text-light-on-surface-muted tabular-nums dark:text-dark-on-surface-muted">
+                n = {filteredCount} JDs
+              </span>
+            </div>
+          </header>
 
-          {onEditSkills && (
-            <button
-              type="button"
-              onClick={onEditSkills}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-cyan-400/60 hover:text-cyan-300"
-            >
-              Edit My Skills
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+          {topSkills.length === 0 ? (
+            <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-light-outline font-body text-body-sm text-light-on-surface-muted dark:border-dark-outline dark:text-dark-on-surface-muted">
+              No extracted skills found for this filter.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              {topSkills.map((entry) => {
+                const barPct = Math.min(100, Math.max(0, Number(entry.pct) || 0));
+                return (
+                  <button
+                    key={entry.name}
+                    type="button"
+                    onClick={() => {
+                      if (onExploreSkill) {
+                        onExploreSkill({
+                          skill: entry.name,
+                          profile,
+                          subProfile,
+                        });
+                      }
+                    }}
+                    className="grid w-full cursor-pointer grid-cols-12 items-center gap-3 rounded-md px-3 py-2 text-left transition-colors duration-100 ease-out hover:bg-light-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:hover:bg-dark-surface-subtle dark:focus-visible:ring-dark-primary"
+                  >
+                    <span className="col-span-5 truncate font-label text-label-lg text-light-on-surface sm:col-span-3 dark:text-dark-on-surface">
+                      {entry.name}
+                    </span>
+
+                    <div className="col-span-4 h-2 overflow-hidden rounded-full bg-light-surface-subtle sm:col-span-5 dark:bg-dark-surface-subtle">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          entry.known
+                            ? "bg-light-emerald dark:bg-dark-emerald"
+                            : "bg-light-outline-strong dark:bg-dark-outline-strong"
+                        }`}
+                        style={{ width: `${barPct}%` }}
+                      />
+                    </div>
+
+                    <div className="col-span-3 flex items-center justify-end gap-2 sm:col-span-2">
+                      <span className="hidden font-mono text-mono-sm text-light-on-surface-muted tabular-nums md:inline dark:text-dark-on-surface-muted">
+                        ({entry.count})
+                      </span>
+                      <span className="font-mono text-mono-sm text-light-on-surface tabular-nums dark:text-dark-on-surface">
+                        {entry.pct}%
+                      </span>
+                    </div>
+
+                    <div className="hidden justify-end sm:col-span-2 sm:flex">
+                      {entry.known ? (
+                        <span className="rounded-full bg-light-emerald-soft px-2.5 py-0.5 font-label text-label-sm text-light-on-emerald-soft dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft">
+                          Known
+                        </span>
+                      ) : (
+                        <span className="rounded-full border border-light-outline bg-light-surface-subtle px-2.5 py-0.5 font-label text-label-sm text-light-on-surface-muted dark:border-dark-outline dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted">
+                          Missing
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           )}
-        </div>
-        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-zinc-800">
-          <div
-            className="h-full rounded-full bg-emerald-400 transition-all duration-300"
-            style={{
-              width: `${Math.min(100, Math.max(0, readinessPct))}%`,
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Top 20 In-Demand Skills Chart */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/90 p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-100">
-              Top 20 In-Demand Skills
-              {profile !== "All" ? ` · ${profile}` : ""}
-              {subProfile !== "All" ? ` / ${subProfile}` : ""}
-            </h2>
-            <p className="text-xs text-zinc-400">
-              Click any bar to open matching proformas in Explorer
-            </p>
-          </div>
-          <div className="flex items-center gap-3 text-[11px] text-zinc-400">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" />
-              Known
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />
-              Missing
-            </span>
-          </div>
-        </div>
-
-        {topSkills.length === 0 ? (
-          <div className="flex h-72 items-center justify-center rounded-lg border border-dashed border-zinc-800 text-xs text-zinc-400">
-            No extracted skills found for this filter.
-          </div>
-        ) : (
-          <div
-            className="w-full"
-            style={{ height: Math.max(360, topSkills.length * 28) }}
-          >
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={topSkills}
-                layout="vertical"
-                margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="#27272a"
-                  horizontal={false}
-                />
-                <XAxis
-                  type="number"
-                  allowDecimals={false}
-                  tick={{ fill: "#a1a1aa", fontSize: 11 }}
-                  axisLine={{ stroke: "#3f3f46" }}
-                  tickLine={false}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  width={155}
-                  tick={{ fill: "#e4e4e7", fontSize: 11 }}
-                  axisLine={{ stroke: "#3f3f46" }}
-                  tickLine={false}
-                />
-                <Tooltip
-                  content={<SkillTooltip />}
-                  cursor={{ fill: "rgba(161, 161, 170, 0.06)" }}
-                />
-                <Bar
-                  dataKey="count"
-                  radius={[0, 4, 4, 0]}
-                  barSize={17}
-                  className="cursor-pointer"
-                  onClick={(barData) => {
-                    const skillName =
-                      barData?.name || barData?.payload?.name || "";
-                    if (skillName && onExploreSkill) {
-                      onExploreSkill({
-                        skill: skillName,
-                        profile,
-                        subProfile,
-                      });
-                    }
-                  }}
-                >
-                  {topSkills.map((entry) => (
-                    <Cell
-                      key={entry.name}
-                      fill={entry.known ? "#34d399" : "#f59e0b"}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </div>
+        </article>
+      </section>
     </div>
   );
 }

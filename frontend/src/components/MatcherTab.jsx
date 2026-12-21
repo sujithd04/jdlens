@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  ClipboardPaste,
   FileSearch,
   Loader2,
   Plus,
@@ -335,22 +334,20 @@ export default function MatcherTab({
   const selectedKey = getTargetKey(selectedTarget);
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-6">
       {/* Consolidated Single Skill Editor */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/90 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-semibold tracking-tight text-zinc-100">
-                Skill Matcher &amp; My Skills
-              </h1>
-              <span className="rounded-full border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-[11px] text-emerald-400 tabular-nums">
-                {knownSkills.length} saved
-              </span>
-            </div>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              Single source of truth for your skills. Updates Market Overview readiness, leaderboard rankings, and match gaps live.
-            </p>
+      <section
+        aria-label="My saved skills"
+        className="flex flex-col gap-4 rounded-card border border-light-outline bg-light-surface p-5 sm:p-6 dark:border-dark-outline dark:bg-dark-surface"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              Skill Matcher &amp; My Skills
+            </h1>
+            <span className="rounded-full border border-light-outline bg-light-surface-subtle px-3 py-0.5 font-mono text-mono-sm text-light-on-surface tabular-nums dark:border-dark-outline dark:bg-dark-surface-subtle dark:text-dark-on-surface">
+              {knownSkills.length} saved
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -358,41 +355,56 @@ export default function MatcherTab({
               type="button"
               onClick={handleLoadSampleResume}
               disabled={extracting}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-medium text-cyan-300 transition hover:bg-cyan-500/20 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-label text-label-lg text-light-on-surface transition-colors duration-100 ease-out hover:border-light-outline-strong hover:bg-light-surface-subtle disabled:opacity-50 dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface dark:hover:border-dark-outline-strong dark:hover:bg-dark-surface-subtle"
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              {extracting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Load Sample Resume
             </button>
             <button
               type="button"
               onClick={() => setShowResumeBox((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-2 font-label text-label-lg transition-colors duration-100 ease-out ${
                 showResumeBox
-                  ? "border-cyan-400/60 bg-zinc-800 text-zinc-100"
-                  : "border-zinc-700 bg-zinc-950 text-zinc-200 hover:border-zinc-600"
+                  ? "border-light-primary bg-light-primary-soft text-light-on-primary-soft dark:border-dark-primary dark:bg-dark-primary-soft dark:text-dark-on-primary-soft"
+                  : "border-light-outline bg-light-surface text-light-on-surface hover:border-light-outline-strong hover:bg-light-surface-subtle dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface dark:hover:border-dark-outline-strong dark:hover:bg-dark-surface-subtle"
               }`}
             >
-              <ClipboardPaste className="h-3.5 w-3.5 text-orange-400" />
+              <Sparkles className="h-4 w-4 text-light-primary dark:text-dark-primary" />
               Paste Technical Skills
             </button>
+            {knownSkills.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearAllSkills}
+                className="cursor-pointer rounded-lg px-2.5 py-2 font-label text-label-md text-light-on-surface-muted transition-colors duration-100 hover:bg-light-surface-subtle hover:text-light-danger dark:text-dark-on-surface-muted dark:hover:bg-dark-surface-subtle dark:hover:text-dark-danger"
+              >
+                Clear All
+              </button>
+            )}
           </div>
         </div>
 
+        <p className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          Single source of truth for your skills. Updates Market Overview readiness, leaderboard rankings, and match gaps live. Uploaded text is sent to Google Gemini for parsing and is not stored on our servers.
+        </p>
+
         {showResumeBox && (
-          <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
-            <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-500/45 bg-amber-500/12 px-3 py-2 text-xs font-medium text-amber-200">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+          <div className="flex flex-col gap-3 rounded-lg border border-light-outline bg-light-canvas p-4 dark:border-dark-outline dark:bg-dark-canvas">
+            <div className="flex items-start gap-2 rounded-lg border border-light-amber/25 bg-light-amber-soft px-3 py-2 font-body text-body-sm text-light-on-amber-soft dark:border-dark-amber/35 dark:bg-dark-amber-soft dark:text-dark-on-amber-soft">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-light-amber dark:text-dark-amber" />
               <span>
                 Only paste the skills under your Technical Skills section for accurate extraction.
               </span>
             </div>
 
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-zinc-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
                 Paste Technical Skills Section
               </span>
               {extractMessage && (
-                <span className="text-xs text-teal-400">{extractMessage}</span>
+                <span className="font-label text-label-sm text-light-emerald dark:text-dark-emerald">
+                  {extractMessage}
+                </span>
               )}
             </div>
             <textarea
@@ -400,10 +412,10 @@ export default function MatcherTab({
               value={resumeText}
               onChange={(e) => setResumeText(e.target.value)}
               placeholder="Paste your Technical Skills section here (e.g. Languages: C++, Python; Frameworks: React, FastAPI; Tools: Docker, PostgreSQL)..."
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
+              className="w-full rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-body text-body-sm leading-relaxed text-light-on-surface placeholder:text-light-on-surface-muted focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-soft dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:focus:border-dark-primary dark:focus:ring-dark-primary-soft"
             />
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] text-zinc-400">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
                 Uploaded text is sent to Google Gemini for parsing and is not stored on our servers.
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -413,7 +425,7 @@ export default function MatcherTab({
                     setResumeText("");
                     setExtractMessage("");
                   }}
-                  className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+                  className="cursor-pointer rounded-lg border border-light-outline bg-light-surface px-3 py-1.5 font-label text-label-md text-light-on-surface-muted transition-colors duration-100 hover:text-light-on-surface dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface-muted dark:hover:text-dark-on-surface"
                 >
                   Clear
                 </button>
@@ -421,7 +433,7 @@ export default function MatcherTab({
                   type="button"
                   onClick={handleExtractFromResume}
                   disabled={extracting || !resumeText.trim()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-orange-400 disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-light-primary px-3.5 py-1.5 font-label text-label-lg text-light-on-primary transition-opacity duration-100 hover:opacity-90 disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
                 >
                   {extracting ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -435,9 +447,9 @@ export default function MatcherTab({
           </div>
         )}
 
-        {/* Add Skill Input */}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <div className="flex w-full sm:w-auto items-center gap-1.5">
+        {/* Autocomplete + Add & Removable Emerald Skill Chips */}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="mr-2 flex w-full items-center gap-1.5 sm:w-auto">
             <input
               type="text"
               list="matcher-skill-suggestions"
@@ -449,8 +461,9 @@ export default function MatcherTab({
                   handleAddSkill();
                 }
               }}
-              placeholder="Add skill (e.g. Python, Docker, DSA)..."
-              className="w-full sm:w-64 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400"
+              placeholder="+ Add skill..."
+              aria-label="Add a skill"
+              className="w-full rounded-lg border border-light-outline bg-light-canvas px-3 py-1.5 font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-muted focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary sm:w-48 dark:border-dark-outline dark:bg-dark-canvas dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:focus:border-dark-primary dark:focus-visible:ring-dark-primary"
             />
             <datalist id="matcher-skill-suggestions">
               {availableSkills.map((sk) => (
@@ -461,7 +474,7 @@ export default function MatcherTab({
               type="button"
               onClick={() => handleAddSkill()}
               disabled={addingSkill || !skillInput.trim()}
-              className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-emerald-400/50 hover:text-emerald-300 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-light-outline bg-light-surface px-2.5 py-1.5 font-label text-label-md text-light-on-surface transition-colors duration-100 hover:border-light-outline-strong hover:bg-light-surface-subtle disabled:opacity-50 dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface dark:hover:border-dark-outline-strong dark:hover:bg-dark-surface-subtle"
             >
               {addingSkill ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -471,72 +484,60 @@ export default function MatcherTab({
               Add
             </button>
           </div>
-        </div>
 
-        {/* Active Skill Chips */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
           {knownSkills.length === 0 ? (
-            <span className="text-xs text-zinc-400">
+            <span className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
               No skills added yet &mdash; type a skill above or click Load Sample Resume to begin matching.
             </span>
           ) : (
-            <>
-              {knownSkills.map((sk) => (
-                <span
-                  key={sk}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/12 px-2.5 py-1 text-xs font-medium text-emerald-300"
-                >
-                  <span>{sk}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveSkill(sk)}
-                    className="rounded-full p-0.5 opacity-75 transition hover:bg-zinc-800 hover:opacity-100"
-                    aria-label={`Remove ${sk}`}
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              ))}
-              <button
-                type="button"
-                onClick={handleClearAllSkills}
-                className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-medium text-zinc-400 transition hover:border-rose-500/40 hover:text-rose-300"
+            knownSkills.map((sk) => (
+              <span
+                key={sk}
+                className="inline-flex items-center gap-1.5 rounded-full bg-light-emerald-soft px-3 py-1 font-label text-label-md text-light-on-emerald-soft dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft"
               >
-                Clear All
-              </button>
-            </>
+                <span>{sk}</span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveSkill(sk)}
+                  className="cursor-pointer rounded-full opacity-75 transition-opacity hover:opacity-100"
+                  aria-label={`Remove ${sk}`}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))
           )}
         </div>
-      </div>
+      </section>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+        <div className="flex items-center gap-2 rounded-card border border-light-danger/25 bg-light-danger-soft px-4 py-2.5 font-body text-body-sm text-light-on-danger-soft dark:border-dark-danger/35 dark:bg-dark-danger-soft dark:text-dark-on-danger-soft">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Side-by-Side: Ranked Fit Leaderboard + Single-Select Match Inspector */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        {/* Left: Ranked Fit Leaderboard */}
-        <div className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/90 p-4 xl:col-span-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Trophy className="h-4 w-4 text-amber-400" />
-              <h2 className="text-sm font-semibold text-zinc-100">
-                Ranked Fit Leaderboard
-              </h2>
-            </div>
+      {/* 2-Column Workspace (50/50) */}
+      <section className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+        {/* Left Card: Ranked Fit Leaderboard (6 cols) */}
+        <article className="flex flex-col gap-4 rounded-card border border-light-outline bg-light-surface p-5 sm:p-6 dark:border-dark-outline dark:bg-dark-surface xl:col-span-6">
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
+                <Trophy className="h-4 w-4 text-light-amber dark:text-dark-amber" />
+                <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                  Ranked Fit Leaderboard
+                </h2>
+              </div>
 
-            <div className="flex items-center gap-2.5">
-              <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-[11px]">
+              <div className="inline-flex rounded-lg border border-light-outline bg-light-surface-subtle p-1 dark:border-dark-outline dark:bg-dark-surface-subtle">
                 <button
                   type="button"
                   onClick={() => setStarredOnly(false)}
-                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  className={`cursor-pointer rounded-md px-2.5 py-1 font-label text-label-sm transition-colors duration-100 ${
                     !starredOnly
-                      ? "bg-zinc-800 text-zinc-100"
-                      : "text-zinc-400 hover:text-zinc-200"
+                      ? "bg-light-surface text-light-on-surface shadow-sm dark:bg-dark-surface dark:text-dark-on-surface"
+                      : "text-light-on-surface-muted hover:text-light-on-surface dark:text-dark-on-surface-muted dark:hover:text-dark-on-surface"
                   }`}
                 >
                   All
@@ -544,28 +545,32 @@ export default function MatcherTab({
                 <button
                   type="button"
                   onClick={() => setStarredOnly(true)}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                  className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 font-label text-label-sm transition-colors duration-100 ${
                     starredOnly
-                      ? "bg-amber-500/20 text-amber-300"
-                      : "text-zinc-400 hover:text-zinc-200"
+                      ? "bg-light-amber-soft text-light-on-amber-soft shadow-sm dark:bg-dark-amber-soft dark:text-dark-on-amber-soft"
+                      : "text-light-on-surface-muted hover:text-light-on-surface dark:text-dark-on-surface-muted dark:hover:text-dark-on-surface"
                   }`}
                 >
                   <Star
-                    className={`h-3 w-3 ${starredOnly ? "fill-amber-400" : ""}`}
+                    className={`h-3 w-3 ${
+                      starredOnly
+                        ? "fill-light-amber text-light-amber dark:fill-dark-amber dark:text-dark-amber"
+                        : ""
+                    }`}
                   />
                   Starred
                 </button>
               </div>
-
-              <span className="font-mono text-xs text-zinc-400 tabular-nums">
-                {rankLoading
-                  ? "Ranking..."
-                  : `Top ${rankedItems.length} of ${totalConsidered}`}
-              </span>
             </div>
-          </div>
 
-          <div className="mt-3 border-b border-zinc-800/80 pb-3">
+            <span className="font-mono text-mono-sm text-light-on-surface-muted tabular-nums dark:text-dark-on-surface-muted">
+              {rankLoading
+                ? "Ranking..."
+                : `Top ${rankedItems.length} of ${totalConsidered}`}
+            </span>
+          </header>
+
+          <div className="border-b border-light-outline pb-3 dark:border-dark-outline">
             <ProfileFilterBar
               profile={profile}
               subProfile={subProfile}
@@ -576,14 +581,14 @@ export default function MatcherTab({
             />
           </div>
 
-          <div className="mt-3 max-h-[620px] flex-1 space-y-2 overflow-y-auto pr-1">
+          <div className="flex max-h-[620px] flex-1 flex-col gap-3 overflow-y-auto pr-1">
             {rankLoading && rankedItems.length === 0 ? (
-              <div className="flex h-48 items-center justify-center gap-2 text-xs text-zinc-400">
-                <Loader2 className="h-4 w-4 animate-spin text-teal-400" />
+              <div className="flex h-48 items-center justify-center gap-2 font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                <Loader2 className="h-4 w-4 animate-spin text-light-primary dark:text-dark-primary" />
                 Ranking JDs against your skills...
               </div>
             ) : rankedItems.length === 0 ? (
-              <div className="py-12 text-center text-xs text-zinc-400">
+              <div className="py-12 text-center font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
                 {starredOnly
                   ? "No starred JDs match this filter. Star roles in JD Explorer first."
                   : "No JDs found for this profile filter."}
@@ -604,72 +609,100 @@ export default function MatcherTab({
                         id: item.id,
                       })
                     }
-                    className={`w-full rounded-xl border p-3 text-left transition ${
-                      isSelected
-                        ? "border-cyan-400/70 bg-zinc-900 ring-1 ring-cyan-400/20"
-                        : "border-zinc-800 bg-zinc-950/60 hover:border-zinc-700 hover:bg-zinc-900"
+                    className={`flex w-full cursor-pointer flex-col gap-2 rounded-lg border p-4 text-left transition-colors duration-100 ease-out ${
+                      !isScored
+                        ? isSelected
+                          ? "border-light-primary bg-light-primary-soft shadow-sm dark:border-dark-primary dark:bg-dark-primary-soft"
+                          : "border-light-outline bg-light-canvas hover:border-light-outline-strong dark:border-dark-outline dark:bg-dark-canvas dark:hover:border-dark-outline-strong"
+                        : isSelected
+                        ? "border-light-primary bg-light-primary-soft shadow-sm dark:border-dark-primary dark:bg-dark-primary-soft"
+                        : "border-light-outline bg-light-surface hover:border-light-outline-strong dark:border-dark-outline dark:bg-dark-surface dark:hover:border-dark-outline-strong"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
-                            #{idx + 1}
-                          </span>
-                          <span className="truncate text-sm font-semibold text-zinc-100">
-                            {item.company_name}
-                          </span>
-                          {item.is_starred && (
-                            <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
-                          )}
-                          <span
-                            className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium ${getProfileBadgeStyle(
-                              item.profile_category
-                            )}`}
-                          >
-                            {item.profile_category}
-                          </span>
+                      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                        <span
+                          className={`mt-0.5 shrink-0 font-mono text-mono-sm tabular-nums ${
+                            isSelected
+                              ? "text-light-on-primary-soft dark:text-dark-on-primary-soft"
+                              : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
+                          }`}
+                        >
+                          #{idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="truncate font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
+                              {item.company_name}
+                            </h3>
+                            {item.is_starred && (
+                              <Star className="h-3.5 w-3.5 shrink-0 fill-light-amber text-light-amber dark:fill-dark-amber dark:text-dark-amber" />
+                            )}
+                            <span
+                              className={`shrink-0 rounded-full border px-2 py-0.5 font-label text-[11px] ${getProfileBadgeStyle(
+                                item.profile_category
+                              )}`}
+                            >
+                              {item.profile_category}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                            {item.role}
+                          </p>
                         </div>
-                        <p className="mt-0.5 truncate text-xs text-zinc-300">
-                          {item.role}
-                        </p>
                       </div>
 
-                      {isScored ? (
-                        <span
-                          className={`shrink-0 rounded-md border px-2 py-0.5 font-mono text-xs font-bold tabular-nums ${tone.badge}`}
-                        >
-                          {item.match_pct}%
-                        </span>
-                      ) : (
-                        <span className="shrink-0 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-400">
-                          Not scored
-                        </span>
-                      )}
+                      <div className="flex shrink-0 items-center gap-2">
+                        {isScored ? (
+                          <>
+                            <span
+                              className={`hidden font-mono text-mono-sm tabular-nums sm:inline ${
+                                isSelected
+                                  ? "text-light-on-primary-soft dark:text-dark-on-primary-soft"
+                                  : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
+                              }`}
+                            >
+                              {item.matched_count}/{item.total_required} hit
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 font-mono text-mono-sm tabular-nums ${tone.badge}`}
+                            >
+                              {item.match_pct}%
+                            </span>
+                          </>
+                        ) : (
+                          <span className="rounded-full border border-light-outline bg-light-surface-subtle px-2.5 py-0.5 font-label text-label-sm text-light-on-surface-muted dark:border-dark-outline dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted">
+                            Not scored
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {isScored ? (
-                      <div className="mt-2.5 flex items-center gap-3">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`h-1.5 flex-1 overflow-hidden rounded-full ${
+                            isSelected
+                              ? "bg-light-surface dark:bg-dark-surface"
+                              : "bg-light-surface-subtle dark:bg-dark-surface-subtle"
+                          }`}
+                        >
                           <div
-                            className={`h-full rounded-full transition-all ${tone.bar}`}
+                            className={`h-full rounded-full transition-all duration-300 ${tone.bar}`}
                             style={{
-                              width: `${Math.min(100, Math.max(0, item.match_pct))}%`,
+                              width: `${Math.min(
+                                100,
+                                Math.max(0, item.match_pct)
+                              )}%`,
                             }}
                           />
                         </div>
-                        <span className="shrink-0 font-mono text-[11px] text-zinc-400 tabular-nums">
-                          <span className="text-emerald-400">
-                            {item.matched_count}
-                          </span>
-                          /{item.total_required} hit &middot;{" "}
-                          <span className="text-rose-400">
-                            {item.missing_count} gap
-                          </span>
+                        <span className="shrink-0 font-mono text-[11px] text-light-on-surface-muted tabular-nums sm:hidden dark:text-dark-on-surface-muted">
+                          {item.matched_count}/{item.total_required} hit
                         </span>
                       </div>
                     ) : (
-                      <div className="mt-2 text-[11px] text-zinc-500">
+                      <div className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
                         No catalog skills extracted for this JD
                       </div>
                     )}
@@ -678,33 +711,35 @@ export default function MatcherTab({
               })
             )}
           </div>
-        </div>
+        </article>
 
-        {/* Right: Single-Select Match Inspector */}
-        <div className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/90 p-5 xl:col-span-6">
-          <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 pb-3">
+        {/* Right Card: Match Inspector (6 cols) */}
+        <article className="flex flex-col gap-5 rounded-card border border-light-outline bg-light-surface p-5 sm:p-6 dark:border-dark-outline dark:bg-dark-surface xl:col-span-6">
+          <header className="flex items-center justify-between gap-2 border-b border-light-outline pb-3 dark:border-dark-outline">
             <div className="flex items-center gap-2">
-              <FileSearch className="h-4 w-4 text-emerald-400" />
-              <h2 className="text-sm font-semibold text-zinc-100">
+              <FileSearch className="h-4 w-4 text-light-primary dark:text-dark-primary" />
+              <h2 className="font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
                 Match Inspector
               </h2>
             </div>
             {inspectLoading && (
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-teal-400" />
+              <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-light-primary dark:text-dark-primary" />
                 Updating...
               </span>
             )}
-          </div>
+          </header>
 
           {!selectedTarget ? (
-            <div className="flex h-64 flex-col items-center justify-center gap-2 text-center text-xs text-zinc-400">
-              <FileSearch className="h-7 w-7 text-zinc-700" />
-              <p>Select any role from the leaderboard to inspect skill coverage and JD gaps.</p>
+            <div className="flex h-64 flex-col items-center justify-center gap-2 text-center">
+              <FileSearch className="h-7 w-7 text-light-on-surface-muted dark:text-dark-on-surface-muted" />
+              <p className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                Select any role from the leaderboard to inspect skill coverage and JD gaps.
+              </p>
             </div>
           ) : !inspectResult ? (
-            <div className="flex h-64 items-center justify-center gap-2 text-xs text-zinc-400">
-              <Loader2 className="h-5 w-5 animate-spin text-teal-400" />
+            <div className="flex h-64 items-center justify-center gap-2 font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              <Loader2 className="h-5 w-5 animate-spin text-light-primary dark:text-dark-primary" />
               Calculating match &amp; extracting JD gap context...
             </div>
           ) : (
@@ -712,84 +747,81 @@ export default function MatcherTab({
               const isScored = (inspectResult.total_required || 0) > 0;
               const tone = getMatchTone(inspectResult.match_pct ?? 0);
               return (
-                <div className="mt-4 max-h-[620px] space-y-5 overflow-y-auto pr-1">
-                  <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-base font-semibold text-zinc-100">
-                          {inspectResult.company_name}
-                        </h3>
-                        <p className="text-xs text-zinc-300">
-                          {inspectResult.role}
-                        </p>
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`rounded border px-2 py-0.5 text-[10px] font-medium ${getProfileBadgeStyle(
-                              inspectResult.profile_category
-                            )}`}
-                          >
-                            {inspectResult.profile_category}
-                          </span>
-                          {inspectResult.sub_profile && (
-                            <span className="rounded border border-orange-500/35 bg-orange-500/12 px-2 py-0.5 text-[10px] font-medium text-orange-300">
-                              {inspectResult.sub_profile}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="shrink-0 text-right">
-                        {isScored ? (
-                          <>
-                            <div
-                              className={`font-mono text-2xl font-bold tabular-nums ${tone.text}`}
-                            >
-                              {inspectResult.match_pct}%
-                            </div>
-                            <div className="text-[11px] text-zinc-400">
-                              {inspectResult.matched_skills.length} of{" "}
-                              {inspectResult.total_required} skills
-                            </div>
-                          </>
-                        ) : (
-                          <div className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 font-mono text-xs font-medium text-zinc-400">
-                            Not scored
-                          </div>
-                        )}
-                      </div>
+                <div className="flex max-h-[620px] flex-col gap-5 overflow-y-auto pr-1">
+                  <div>
+                    <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                      {inspectResult.company_name}
+                      {inspectResult.role ? ` — ${inspectResult.role}` : ""}
+                    </h3>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 font-label text-label-sm ${getProfileBadgeStyle(
+                          inspectResult.profile_category
+                        )}`}
+                      >
+                        {inspectResult.profile_category}
+                      </span>
+                      {inspectResult.sub_profile && (
+                        <span className="rounded-full bg-light-primary-soft px-2.5 py-0.5 font-label text-label-sm text-light-on-primary-soft dark:bg-dark-primary-soft dark:text-dark-on-primary-soft">
+                          {inspectResult.sub_profile}
+                        </span>
+                      )}
                     </div>
+                  </div>
 
-                    {isScored && (
-                      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-zinc-800">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${tone.bar}`}
-                          style={{
-                            width: `${Math.min(
-                              100,
-                              Math.max(0, inspectResult.match_pct)
-                            )}%`,
-                          }}
-                        />
+                  {/* Summary Box */}
+                  <div className="flex flex-col gap-3 rounded-lg border border-light-outline bg-light-canvas p-5 dark:border-dark-outline dark:bg-dark-canvas">
+                    {isScored ? (
+                      <>
+                        <div className="flex items-baseline justify-between gap-3">
+                          <span className="font-mono text-mono-xl text-light-on-surface tabular-nums dark:text-dark-on-surface">
+                            {inspectResult.match_pct}%
+                          </span>
+                          <span className="font-mono text-mono-md text-light-on-surface-muted tabular-nums dark:text-dark-on-surface-muted">
+                            {inspectResult.matched_skills.length} of{" "}
+                            {inspectResult.total_required} skills
+                          </span>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${tone.bar}`}
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.max(0, inspectResult.match_pct)
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                          No catalog skills were extracted for this JD.
+                        </span>
+                        <span className="rounded-full border border-light-outline bg-light-surface-subtle px-2.5 py-0.5 font-label text-label-sm text-light-on-surface-muted dark:border-dark-outline dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted">
+                          Not scored
+                        </span>
                       </div>
                     )}
                   </div>
 
                   {/* Satisfied Skills */}
-                  <div>
-                    <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
+                  <div className="flex flex-col gap-2">
+                    <h4 className="inline-flex items-center gap-1.5 font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
+                      <CheckCircle2 className="h-4 w-4 text-light-emerald dark:text-dark-emerald" />
                       Satisfied Skills ({inspectResult.matched_skills.length})
-                    </div>
+                    </h4>
                     {inspectResult.matched_skills.length === 0 ? (
-                      <p className="text-xs text-zinc-400">
+                      <p className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
                         None of the detected skills in this JD match your saved skills yet.
                       </p>
                     ) : (
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {inspectResult.matched_skills.map((sk) => (
                           <span
                             key={sk}
-                            className="rounded-md border border-emerald-500/40 bg-emerald-500/12 px-2 py-0.5 text-xs font-medium text-emerald-300"
+                            className="rounded-full bg-light-emerald-soft px-3 py-1 font-label text-label-md text-light-on-emerald-soft dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft"
                           >
                             {sk}
                           </span>
@@ -799,49 +831,60 @@ export default function MatcherTab({
                   </div>
 
                   {/* Missing / Gap Skills */}
-                  <div>
-                    <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-rose-400">
-                      <XCircle className="h-3.5 w-3.5" />
+                  <div className="flex flex-col gap-2">
+                    <h4 className="inline-flex items-center gap-1.5 font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
+                      <XCircle className="h-4 w-4 text-light-amber dark:text-dark-amber" />
                       Missing / Gap Skills ({inspectResult.missing_skills.length})
-                    </div>
+                    </h4>
                     {inspectResult.missing_skills.length === 0 ? (
-                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                      <div className="rounded-lg bg-light-emerald-soft px-3.5 py-2.5 font-body text-body-sm text-light-on-emerald-soft dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft">
                         {isScored
                           ? "100% coverage \u2014 you match every detected skill in this JD!"
                           : "No specific catalog skills were extracted for this JD."}
                       </div>
                     ) : (
-                      <div className="space-y-1.5">
+                      <div className="flex flex-col gap-2">
                         {inspectResult.missing_skills.map((sk) => {
                           const snippet = inspectResult.gap_snippets?.[sk] || "";
                           const isExpanded = Boolean(expandedGaps[sk]);
                           return (
                             <div
                               key={sk}
-                              className="rounded-lg border border-rose-500/25 bg-zinc-950/75"
+                              className="overflow-hidden rounded-lg border border-light-outline dark:border-dark-outline"
                             >
                               <button
                                 type="button"
+                                aria-expanded={isExpanded}
                                 onClick={() => toggleGapExpand(sk)}
-                                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
+                                className="flex w-full cursor-pointer items-center justify-between gap-3 bg-light-amber-soft/50 px-4 py-2.5 text-left transition-colors duration-100 hover:bg-light-amber-soft dark:bg-dark-amber-soft/40 dark:hover:bg-dark-amber-soft/65"
                               >
-                                <span className="rounded border border-rose-500/35 bg-rose-500/12 px-2 py-0.5 text-xs font-medium text-rose-300">
-                                  {sk}
-                                </span>
-                                <span className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span className="shrink-0 rounded-full bg-light-amber-soft px-2.5 py-0.5 font-label text-label-sm text-light-on-amber-soft dark:bg-dark-amber-soft dark:text-dark-on-amber-soft">
+                                    {sk}
+                                  </span>
+                                  <span className="truncate font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                                    Missing from your {knownSkills.length} saved skills
+                                  </span>
+                                </div>
+                                <span className="inline-flex shrink-0 items-center gap-1 font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
                                   {snippet ? "JD Context" : "No snippet"}
                                   {snippet &&
                                     (isExpanded ? (
-                                      <ChevronDown className="h-3.5 w-3.5" />
+                                      <ChevronDown className="h-4 w-4" />
                                     ) : (
-                                      <ChevronRight className="h-3.5 w-3.5" />
+                                      <ChevronRight className="h-4 w-4" />
                                     ))}
                                 </span>
                               </button>
 
                               {isExpanded && snippet && (
-                                <div className="border-t border-zinc-800/80 px-3 py-2 text-xs leading-relaxed text-zinc-300">
-                                  &ldquo;{snippet}&rdquo;
+                                <div className="flex flex-col gap-1 border-t border-light-outline bg-light-surface p-4 dark:border-dark-outline dark:bg-dark-surface">
+                                  <span className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                                    JD Context
+                                  </span>
+                                  <blockquote className="border-l-2 border-light-amber pl-3 font-body text-body-sm text-light-on-surface dark:border-dark-amber dark:text-dark-on-surface">
+                                    &ldquo;{snippet}&rdquo;
+                                  </blockquote>
                                 </div>
                               )}
                             </div>
@@ -854,8 +897,8 @@ export default function MatcherTab({
               );
             })()
           )}
-        </div>
-      </div>
+        </article>
+      </section>
     </div>
   );
 }

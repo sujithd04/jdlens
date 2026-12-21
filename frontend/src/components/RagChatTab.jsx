@@ -208,43 +208,45 @@ export default function RagChatTab({
   };
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-145px)] min-h-[420px] max-w-5xl flex-col gap-3 sm:h-[calc(100vh-110px)]">
-      {/* Header / Scope Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/90 px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
-            <Bot className="h-4 w-4" />
+    <div className="mx-auto flex h-[calc(100vh-145px)] min-h-[460px] w-full max-w-[1040px] flex-col gap-5 sm:h-[calc(100vh-120px)]">
+      {/* Top Scope Bar */}
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-light-outline bg-light-surface p-4 dark:border-dark-outline dark:bg-dark-surface">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-primary-soft dark:text-dark-on-primary-soft">
+            <Bot className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-sm font-semibold text-zinc-100">
+            <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
               JDPilot
             </h1>
-            <p className="text-[11px] text-zinc-400">
-              Grounded answers over sample/open-source JDs &amp; your private custom JDs
+            <p className="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              Grounded answers over indexed JDs &amp; your private custom JDs
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <label
-            htmlFor="rag-profile-scope"
-            className="text-[11px] font-medium text-zinc-400"
-          >
-            Profile scope
-          </label>
-          <select
-            id="rag-profile-scope"
-            value={profile}
-            onChange={(e) => setProfile(e.target.value)}
-            disabled={streaming}
-            className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-cyan-400 disabled:opacity-60"
-          >
-            {profileOptions.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat === "All" ? "All Profiles" : cat}
-              </option>
-            ))}
-          </select>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="rag-profile-scope"
+              className="font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted"
+            >
+              Profile scope
+            </label>
+            <select
+              id="rag-profile-scope"
+              value={profile}
+              onChange={(e) => setProfile(e.target.value)}
+              disabled={streaming}
+              className="cursor-pointer rounded-lg border border-light-outline bg-light-surface px-3 py-1.5 font-label text-label-lg text-light-on-surface focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-60 dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface dark:focus:border-dark-primary dark:focus-visible:ring-dark-primary"
+            >
+              {profileOptions.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat === "All" ? "All Profiles" : cat}
+                </option>
+              ))}
+            </select>
+          </div>
 
           {messages.length > 0 && (
             <button
@@ -256,7 +258,7 @@ export default function RagChatTab({
                 }
               }}
               disabled={streaming}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-light-outline bg-light-surface px-3 py-1.5 font-label text-label-lg text-light-on-surface-muted transition-colors duration-100 hover:bg-light-surface-subtle hover:text-light-on-surface disabled:opacity-50 dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface-muted dark:hover:bg-dark-surface-subtle dark:hover:text-dark-on-surface"
               title="Clear conversation"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -264,30 +266,32 @@ export default function RagChatTab({
             </button>
           )}
         </div>
-      </div>
+      </section>
 
       {/* Chat Thread */}
-      <div className="flex-1 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
+      <section
+        aria-label="Conversation history"
+        className="flex-1 overflow-y-auto pr-1"
+      >
         {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center py-8 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
+          <div className="flex h-full flex-col items-center justify-center rounded-card border border-light-outline bg-light-surface px-6 py-10 text-center dark:border-dark-outline dark:bg-dark-surface">
+            <div className="flex h-12 w-12 items-center justify-center rounded-card bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-primary-soft dark:text-dark-on-primary-soft">
               <Sparkles className="h-5 w-5" />
             </div>
-            <h2 className="mt-4 text-base font-semibold text-zinc-100">
+            <h2 className="mt-4 font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
               Ask JDPilot across all indexed JDs
             </h2>
-            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-400">
-              Answers are streamed strictly from retrieved JD chunks with inline
-              citations. Click any citation chip to open the full JD in Explorer.
+            <p className="mt-1.5 max-w-md font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              Answers are streamed strictly from retrieved JD chunks with inline citations. Click any citation chip to open the full JD in Explorer.
             </p>
 
-            <div className="mt-6 grid w-full max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="mt-6 flex max-w-2xl flex-wrap items-center justify-center gap-2">
               {STARTER_PROMPTS.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
                   onClick={() => sendQuery(prompt)}
-                  className="rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2.5 text-left text-xs text-zinc-300 transition hover:border-cyan-500/40 hover:bg-zinc-900 hover:text-zinc-100"
+                  className="cursor-pointer rounded-full border border-light-outline bg-light-surface-subtle px-3.5 py-2 font-label text-label-md text-light-on-surface-muted transition-colors duration-100 ease-out hover:border-light-primary hover:bg-light-primary-soft hover:text-light-on-primary-soft dark:border-dark-outline dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted dark:hover:border-dark-primary dark:hover:bg-dark-primary-soft dark:hover:text-dark-on-primary-soft"
                 >
                   {prompt}
                 </button>
@@ -295,21 +299,21 @@ export default function RagChatTab({
             </div>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="flex flex-col gap-5">
             {messages.map((msg) => {
               if (msg.role === "user") {
                 return (
                   <div key={msg.id} className="flex justify-end">
-                    <div className="flex max-w-[82%] items-start gap-2.5">
-                      <div className="rounded-2xl rounded-tr-sm border border-cyan-500/30 bg-cyan-500/10 px-4 py-2.5 text-xs leading-relaxed text-zinc-100">
+                    <div className="flex max-w-xl items-start gap-2.5">
+                      <div className="rounded-card bg-light-ink-navy px-5 py-3 font-body text-body-md text-light-on-ink-navy dark:bg-dark-ink-navy dark:text-dark-on-ink-navy">
                         <div className="whitespace-pre-wrap">{msg.text}</div>
                         {msg.profile && msg.profile !== "All" && (
-                          <div className="mt-1.5 text-[10px] font-medium text-cyan-300/80">
+                          <div className="mt-1.5 font-label text-[11px] opacity-75">
                             Scope: {msg.profile}
                           </div>
                         )}
                       </div>
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-300">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-light-outline bg-light-surface-subtle text-light-on-surface-muted dark:border-dark-outline dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted">
                         <User className="h-3.5 w-3.5" />
                       </div>
                     </div>
@@ -324,148 +328,171 @@ export default function RagChatTab({
                 ? stripAbstainPrefix(msg.text)
                 : msg.text;
               const visibleCitations = isAbstained ? [] : msg.citations || [];
+              const isFallback =
+                !msg.isStreaming &&
+                displayText.startsWith(
+                  "JDPilot AI is temporarily at capacity"
+                );
 
               return (
-                <div key={msg.id} className="flex justify-start">
-                  <div className="flex max-w-[95%] items-start gap-2.5 sm:max-w-[90%]">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
-                      <Bot className="h-3.5 w-3.5" />
+                <article
+                  key={msg.id}
+                  className="flex flex-col gap-4 rounded-card border border-light-outline bg-light-surface p-5 sm:p-6 dark:border-dark-outline dark:bg-dark-surface"
+                >
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-primary-soft dark:text-dark-on-primary-soft">
+                      <Bot className="h-4 w-4" />
                     </div>
 
-                    <div className="min-w-0 flex-1 space-y-2.5 rounded-2xl rounded-tl-sm border border-zinc-800 bg-zinc-950/90 px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {!msg.isStreaming &&
-                          displayText.startsWith(
-                            "JDPilot AI is temporarily at capacity"
-                          ) && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                              <AlertTriangle className="h-3 w-3" />
-                              Search Fallback &bull; AI at capacity
-                            </span>
-                          )}
-                        {isAbstained && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                            <AlertTriangle className="h-3 w-3" />
-                            Abstained &mdash; insufficient evidence
-                          </span>
-                        )}
-                        {!msg.isStreaming && msg.latencyMs != null && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-400 tabular-nums">
-                            {msg.cacheHit ? (
-                              <>
-                                <Zap className="h-2.5 w-2.5 text-emerald-400" />
-                                <span className="text-emerald-300">Cached</span>
-                                <span>&middot;</span>
-                              </>
-                            ) : (
-                              <Clock className="h-2.5 w-2.5 text-zinc-500" />
-                            )}
-                            <span>{msg.latencyMs} ms</span>
-                            {msg.totalTokens > 0 && (
-                              <>
-                                <span>&middot;</span>
-                                <span>{msg.totalTokens} tok</span>
-                              </>
-                            )}
-                          </span>
-                        )}
-                      </div>
+                    {isFallback && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-light-amber-soft px-2.5 py-0.5 font-label text-label-sm text-light-on-amber-soft dark:bg-dark-amber-soft dark:text-dark-on-amber-soft">
+                        <AlertTriangle className="h-3 w-3" />
+                        Search Fallback &middot; AI at capacity
+                      </span>
+                    )}
 
-                      <div className="whitespace-pre-wrap text-xs leading-relaxed text-zinc-200">
-                        {displayText}
-                        {msg.isStreaming && (
-                          <span className="ml-1 inline-flex items-center gap-1 text-cyan-400">
-                            <Loader2 className="inline h-3 w-3 animate-spin" />
-                          </span>
-                        )}
-                      </div>
+                    {isAbstained && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-light-amber-soft px-2.5 py-0.5 font-label text-label-sm text-light-on-amber-soft dark:bg-dark-amber-soft dark:text-dark-on-amber-soft">
+                        <AlertTriangle className="h-3 w-3" />
+                        Abstained &mdash; insufficient evidence
+                      </span>
+                    )}
 
-                      {visibleCitations.length > 0 && (
-                        <div className="border-t border-zinc-800/80 pt-2.5">
-                          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                            Citations (click to open in Explorer)
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {visibleCitations.map((cit) => (
-                              <button
-                                key={`${cit.index}-${cit.source}-${cit.proforma_id}`}
-                                type="button"
-                                onClick={() =>
-                                  onOpenProforma?.({
-                                    source: cit.source,
-                                    id: cit.proforma_id,
-                                  })
-                                }
-                                title={cit.snippet || `${cit.company} - ${cit.role}`}
-                                className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-left text-[11px] text-zinc-300 transition hover:border-cyan-500/50 hover:bg-zinc-800 hover:text-cyan-200"
-                              >
-                                <span className="font-mono font-semibold text-cyan-400">
-                                  [{cit.index}]
-                                </span>
-                                <span className="max-w-[200px] truncate font-medium text-zinc-100">
-                                  {cit.company || `JD #${cit.proforma_id}`}
-                                </span>
-                                {cit.role && (
-                                  <span className="max-w-[160px] truncate text-zinc-400">
-                                    &mdash; {cit.role}
-                                  </span>
-                                )}
-                                <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
-                                  {cit.section}
-                                </span>
-                                <ExternalLink className="h-3 w-3 shrink-0 text-zinc-500" />
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                    {!msg.isStreaming && msg.latencyMs != null && (
+                      <span className="inline-flex items-center gap-1.5 font-mono text-mono-sm text-light-on-surface-muted tabular-nums dark:text-dark-on-surface-muted">
+                        {msg.cacheHit ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-light-emerald-soft px-2 py-0.5 font-label text-[11px] text-light-on-emerald-soft dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft">
+                            <Zap className="h-2.5 w-2.5" />
+                            Cached
+                          </span>
+                        ) : (
+                          <Clock className="h-3 w-3" />
+                        )}
+                        <span>{msg.latencyMs} ms</span>
+                        {msg.totalTokens > 0 && (
+                          <>
+                            <span>&middot;</span>
+                            <span>{msg.totalTokens} tok</span>
+                          </>
+                        )}
+                      </span>
+                    )}
                   </div>
-                </div>
+
+                  <div className="whitespace-pre-wrap font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                    {displayText}
+                    {msg.isStreaming && (
+                      <span className="ml-1.5 inline-flex items-center text-light-primary dark:text-dark-primary">
+                        <Loader2 className="inline h-3.5 w-3.5 animate-spin" />
+                      </span>
+                    )}
+                  </div>
+
+                  {visibleCitations.length > 0 && (
+                    <footer className="flex flex-col gap-2 border-t border-light-outline pt-3 dark:border-dark-outline">
+                      <span className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                        Citations (click to open in Explorer)
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {visibleCitations.map((cit) => (
+                          <button
+                            key={`${cit.index}-${cit.source}-${cit.proforma_id}`}
+                            type="button"
+                            onClick={() =>
+                              onOpenProforma?.({
+                                source: cit.source,
+                                id: cit.proforma_id,
+                              })
+                            }
+                            title={cit.snippet || `${cit.company} - ${cit.role}`}
+                            className="inline-flex max-w-full cursor-pointer flex-wrap items-center gap-1.5 rounded-full border border-light-outline bg-light-surface-subtle px-3 py-1 text-left font-label text-label-sm text-light-on-surface transition-colors duration-100 ease-out hover:border-light-primary hover:bg-light-primary-soft dark:border-dark-outline dark:bg-dark-surface-subtle dark:text-dark-on-surface dark:hover:border-dark-primary dark:hover:bg-dark-primary-soft"
+                          >
+                            <span className="font-mono text-light-on-primary-soft dark:text-dark-on-primary-soft">
+                              [{cit.index}]
+                            </span>
+                            <span className="max-w-[200px] truncate font-medium">
+                              {cit.company || `JD #${cit.proforma_id}`}
+                            </span>
+                            {cit.role && (
+                              <span className="max-w-[160px] truncate text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                                &mdash; {cit.role}
+                              </span>
+                            )}
+                            {cit.section && (
+                              <span className="text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                                [{cit.section}]
+                              </span>
+                            )}
+                            <ExternalLink className="h-3 w-3 shrink-0 text-light-on-surface-muted dark:text-dark-on-surface-muted" />
+                          </button>
+                        ))}
+                      </div>
+                    </footer>
+                  )}
+                </article>
               );
             })}
             <div ref={bottomRef} />
           </div>
         )}
-      </div>
+      </section>
 
       {error && (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <div className="rounded-lg border border-light-danger/25 bg-light-danger-soft px-3.5 py-2 font-body text-body-sm text-light-on-danger-soft dark:border-dark-danger/35 dark:bg-dark-danger-soft dark:text-dark-on-danger-soft">
           {error}
         </div>
       )}
 
-      {/* Composer */}
+      {/* Bottom Composer */}
       <form
         onSubmit={handleSubmit}
-        className="flex items-end gap-2 rounded-xl border border-zinc-800 bg-zinc-900/90 p-2.5"
+        className="flex flex-col gap-3 rounded-card border border-light-outline bg-light-surface p-4 dark:border-dark-outline dark:bg-dark-surface"
       >
-        <textarea
-          rows={1}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Ask JDPilot about roles, compensation, skills, requirements, or compare JDs..."
-          disabled={streaming}
-          className="max-h-32 min-h-[38px] min-w-0 flex-1 resize-none rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-400 disabled:opacity-60"
-        />
-        <button
-          type="submit"
-          disabled={streaming || !input.trim()}
-          className="inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-lg bg-cyan-500 px-4 text-xs font-semibold text-zinc-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {streaming ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>Streaming</span>
-            </>
-          ) : (
-            <>
-              <Send className="h-3.5 w-3.5" />
-              <span>Ask</span>
-            </>
-          )}
-        </button>
+        {messages.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {STARTER_PROMPTS.slice(0, 3).map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                disabled={streaming}
+                onClick={() => sendQuery(prompt)}
+                className="cursor-pointer rounded-full border border-light-outline bg-light-surface-subtle px-3 py-1 font-label text-label-sm text-light-on-surface-muted transition-colors duration-100 ease-out hover:border-light-primary hover:bg-light-primary-soft hover:text-light-on-primary-soft disabled:opacity-50 dark:border-dark-outline dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted dark:hover:border-dark-primary dark:hover:bg-dark-primary-soft dark:hover:text-dark-on-primary-soft"
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex items-end gap-3">
+          <textarea
+            rows={2}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Ask about compensation, required stacks, or specific roles across indexed JDs..."
+            aria-label="Ask JDPilot"
+            disabled={streaming}
+            className="max-h-32 min-h-[48px] min-w-0 flex-1 resize-none rounded-lg border border-light-outline bg-light-canvas px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-muted focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-soft disabled:opacity-60 dark:border-dark-outline dark:bg-dark-canvas dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:focus:border-dark-primary dark:focus:ring-dark-primary-soft"
+          />
+          <button
+            type="submit"
+            disabled={streaming || !input.trim()}
+            className="inline-flex h-[48px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-light-primary px-5 font-label text-label-lg text-light-on-primary transition-opacity duration-100 ease-out hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
+          >
+            {streaming ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Streaming</span>
+              </>
+            ) : (
+              <>
+                <Send className="h-3.5 w-3.5" />
+                <span>Ask</span>
+              </>
+            )}
+          </button>
+        </div>
       </form>
     </div>
   );
