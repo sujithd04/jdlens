@@ -835,7 +835,7 @@ export default function MatcherTab({
                         {inspectResult.matched_skills.map((sk) => (
                           <span
                             key={sk}
-                            className="rounded-full bg-light-emerald-soft px-3 py-1 font-label text-label-md text-light-on-emerald-soft dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft"
+                            className="rounded-full bg-light-emerald-soft px-3 py-1 font-mono text-label-md text-light-on-emerald-soft dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft"
                           >
                             {sk}
                           </span>
@@ -875,7 +875,7 @@ export default function MatcherTab({
                                   className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 text-left"
                                 >
                                   <div className="flex min-w-0 items-center gap-2">
-                                    <span className="shrink-0 rounded-full bg-light-amber-soft px-2.5 py-0.5 font-label text-label-sm text-light-on-amber-soft dark:bg-dark-amber-soft dark:text-dark-on-amber-soft">
+                                    <span className="shrink-0 rounded-full bg-light-danger-soft px-2.5 py-0.5 font-mono text-label-sm text-light-on-danger-soft dark:bg-dark-danger-soft dark:text-dark-on-danger-soft">
                                       {sk}
                                     </span>
                                     <span className="truncate font-label text-label-md text-light-on-surface dark:text-dark-on-surface">

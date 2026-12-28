@@ -237,3 +237,15 @@ Deployed **JDLens** (frontend on Cloudflare Pages) and the hardened **FastAPI** 
 ## Phase 8 - Blank Page TDZ Fix (App.jsx)
 - **Challenge:** Live Cloudflare Pages site rendered a blank page with ReferenceError: Cannot access k before initialization (minified refreshKey).
 - **Mitigation:** Moved const [refreshKey, setRefreshKey] = useState(0) from line 168 to directly below isAuthed (line 104), above the useEffect at line 151 that depends on it; rebuilt and redeployed to Cloudflare Pages.
+
+## Phase 8 - Stitch Zinc Terminal UI Redesign (Passes 1-4)
+- **Changes:**
+  - **Pass 1 (`index.html`, `index.css`):** Swapped `JetBrains Mono` for `Spline Sans Mono` (kept `Inter`) and remapped Light/Dark CSS variables to the Zinc Terminal palette (`stitch_jdlens/berozgaar_design_system.md`) in place without renaming existing tokens; switched to 1px hairline borders without heavy drop shadows.
+  - **Pass 2 (`App.jsx`, `AnalyticsTab.jsx`):** Tightened sidebar/mobile drawer spacing, active indigo pill, hairline dividers, KPI cards, skill frequency bars, combo cards, `tabular-nums`, and `font-mono` chips aligned to `analytics_placement_intelligence/code.html`.
+  - **Pass 3 (`ExplorerTab.jsx`, `MatcherTab.jsx`):** Refined split-pane borders, zinc surface hierarchy, monospace skill/CTC pills, `tabular-nums` on CTC/Base/CGPA/match %, diff confirmation box, and emerald/rose match chips aligned to `explorer_proformas_custom_jds/code.html` and `skill_matcher_fit_resume_pdf/code.html`.
+  - **Pass 4 (`LearningQueueTab.jsx`, `RagChatTab.jsx`):** Updated `LearningQueueTab.jsx` with `font-mono` skill names, `dark:bg-dark-surface-subtle` row surfaces, and clean indigo drag highlights. Left `RagChatTab.jsx` unchanged because it already inherits semantic Zinc Terminal tokens from `index.css`.
+- **Challenges & Mitigations:**
+  - *Wrong initial Stitch export:* Replaced `stitch_jdlens/` with the Zinc Terminal export and kept `stitch_jdlens/` and `interview.txt` untracked so raw reference HTML/PNGs stay out of Git.
+  - *Token-rename breakage & private copy leakage:* Remapped existing token values in place instead of renaming Tailwind/CSS variables, and treated `stitch_jdlens/*/code.html` strictly as read-only visual references (zero mock data or Berozgaar/IITK wording copied).
+  - *TDZ & Phase 8 logic regression risk:* Preserved `refreshKey` above the `loadLearningQueue` `useEffect` in `App.jsx` and kept all guest/auth routing, CTC/Base/review badges, drag-and-drop queue ordering, PDF delete/bulk-sync safety guards, and `CopySkillsModal` triggers intact.
+  - *Low-effort `agy` token limits:* Executed the redesign in 4 short 1-2 file passes with hex tokens inlined in Pass 1 and avoided unnecessary edits to `RagChatTab.jsx` (plus `AddJdModal.jsx`/`CopySkillsModal.jsx` inheriting from `index.css`).

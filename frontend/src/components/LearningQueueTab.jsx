@@ -476,15 +476,15 @@ export default function LearningQueueTab({
                         }}
                         className={`group rounded-lg border px-3 py-2.5 transition-colors ${
                           draggedId === it.id
-                            ? "border-light-primary dark:border-dark-primary bg-light-primary-soft/40 dark:bg-dark-primary-soft/40 opacity-75"
-                            : "border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface-elevated hover:border-light-outline-strong dark:hover:border-dark-outline-strong"
+                            ? "border-light-primary dark:border-dark-primary bg-light-primary-soft/50 dark:bg-dark-primary-soft/50 opacity-80"
+                            : "border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface-subtle hover:border-light-outline-strong dark:hover:border-dark-outline-strong"
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2 min-w-0">
                             <GripVertical className="h-3.5 w-3.5 shrink-0 text-light-on-surface-muted/60 dark:text-dark-on-surface-muted/50 group-hover:text-light-on-surface-muted dark:group-hover:text-dark-on-surface-muted cursor-grab active:cursor-grabbing" />
                             <span
-                              className={`text-[13px] font-semibold ${
+                              className={`font-mono text-[13px] font-semibold ${
                                 isDone
                                   ? "text-light-on-surface-muted dark:text-dark-on-surface-muted line-through"
                                   : "text-light-on-surface dark:text-dark-on-surface"

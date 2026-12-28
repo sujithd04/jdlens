@@ -3,57 +3,57 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Light mode palette */
-  --color-light-canvas: #f8fafc;
+  /* Light mode palette — Zinc Terminal */
+  --color-light-canvas: #fafafa;
   --color-light-surface: #ffffff;
-  --color-light-on-surface: #0f172a;
-  --color-light-on-surface-muted: #475569;
-  --color-light-surface-subtle: #f1f5f9;
-  --color-light-outline: #e2e8f0;
-  --color-light-outline-strong: #cbd5e1;
-  --color-light-primary: #008080;
+  --color-light-on-surface: #09090b;
+  --color-light-on-surface-muted: #52525b;
+  --color-light-surface-subtle: #f4f4f5;
+  --color-light-outline: #e4e4e7;
+  --color-light-outline-strong: #d4d4d8;
+  --color-light-primary: #4f46e5;
   --color-light-on-primary: #ffffff;
-  --color-light-primary-soft: #e6f4f4;
-  --color-light-on-primary-soft: #004d4d;
-  --color-light-secondary: #0f766e;
+  --color-light-primary-soft: #e0e7ff;
+  --color-light-on-primary-soft: #312e81;
+  --color-light-secondary: #4f46e5;
   --color-light-on-secondary: #ffffff;
-  --color-light-ink-navy: #0f172a;
+  --color-light-ink-navy: #09090b;
   --color-light-on-ink-navy: #ffffff;
-  --color-light-emerald: #059669;
-  --color-light-emerald-soft: #ecfdf5;
+  --color-light-emerald: #047857;
+  --color-light-emerald-soft: #d1fae5;
   --color-light-on-emerald-soft: #065f46;
-  --color-light-amber: #d97706;
-  --color-light-amber-soft: #fffbeb;
-  --color-light-on-amber-soft: #92400e;
-  --color-light-danger: #dc2626;
-  --color-light-danger-soft: #fef2f2;
-  --color-light-on-danger-soft: #991b1b;
+  --color-light-amber: #b45309;
+  --color-light-amber-soft: #fef3c7;
+  --color-light-on-amber-soft: #78350f;
+  --color-light-danger: #be123c;
+  --color-light-danger-soft: #ffe4e6;
+  --color-light-on-danger-soft: #881337;
 
-  /* Dark mode palette */
-  --color-dark-canvas: #0b1120;
-  --color-dark-surface: #111827;
-  --color-dark-on-surface: #f1f5f9;
-  --color-dark-on-surface-muted: #94a3b8;
-  --color-dark-surface-subtle: #1e293b;
-  --color-dark-outline: #1e293b;
-  --color-dark-outline-strong: #334155;
-  --color-dark-primary: #00ffff;
-  --color-dark-on-primary: #001b1b;
-  --color-dark-primary-soft: #083344;
-  --color-dark-on-primary-soft: #39c2d8;
-  --color-dark-secondary: #39c2d8;
-  --color-dark-on-secondary: #041e24;
-  --color-dark-ink-navy: #f1f5f9;
-  --color-dark-on-ink-navy: #0b1120;
-  --color-dark-emerald: #00d492;
-  --color-dark-emerald-soft: #063729;
-  --color-dark-on-emerald-soft: #00d492;
+  /* Dark mode palette — Zinc Terminal */
+  --color-dark-canvas: #09090b;
+  --color-dark-surface: #18181b;
+  --color-dark-on-surface: #f4f4f5;
+  --color-dark-on-surface-muted: #a1a1aa;
+  --color-dark-surface-subtle: #121215;
+  --color-dark-outline: #27272a;
+  --color-dark-outline-strong: #3f3f46;
+  --color-dark-primary: #6366f1;
+  --color-dark-on-primary: #ffffff;
+  --color-dark-primary-soft: #1e1b4b;
+  --color-dark-on-primary-soft: #c7d2fe;
+  --color-dark-secondary: #6366f1;
+  --color-dark-on-secondary: #ffffff;
+  --color-dark-ink-navy: #4f46e5;
+  --color-dark-on-ink-navy: #ffffff;
+  --color-dark-emerald: #10b981;
+  --color-dark-emerald-soft: #064e3b;
+  --color-dark-on-emerald-soft: #a7f3d0;
   --color-dark-amber: #f59e0b;
-  --color-dark-amber-soft: #602f0f;
+  --color-dark-amber-soft: #451a03;
   --color-dark-on-amber-soft: #fde68a;
-  --color-dark-danger: #ef4444;
-  --color-dark-danger-soft: #450a0a;
-  --color-dark-on-danger-soft: #fca5a5;
+  --color-dark-danger: #f43f5e;
+  --color-dark-danger-soft: #4c0519;
+  --color-dark-on-danger-soft: #fecdd3;
 
   /* Radii */
   --radius-card: 10px;
@@ -63,7 +63,7 @@
   --font-title: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-label: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-mono: "Spline Sans Mono", ui-monospace, monospace;
 
   --text-headline-lg: 24px;
   --text-headline-lg--line-height: 32px;
@@ -141,38 +141,38 @@
   }
 
   body {
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: #fafafa;
+    color: #09090b;
   }
 
   html.dark body {
-    background-color: #0b1120;
-    color: #f1f5f9;
+    background-color: #09090b;
+    color: #f4f4f5;
   }
 
-  /* Subtle dual-mode scrollbars */
+  /* Subtle zinc terminal scrollbars */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #f1f5f9;
+    background: #f4f4f5;
   }
   ::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
+    background: #d4d4d8;
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
+    background: #a1a1aa;
   }
 
   html.dark ::-webkit-scrollbar-track {
-    background: #0b1120;
+    background: #09090b;
   }
   html.dark ::-webkit-scrollbar-thumb {
-    background: #334155;
+    background: #27272a;
   }
   html.dark ::-webkit-scrollbar-thumb:hover {
-    background: #475569;
+    background: #3f3f46;
   }
 }

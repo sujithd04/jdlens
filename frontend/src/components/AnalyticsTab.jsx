@@ -238,7 +238,7 @@ export default function AnalyticsTab({
                 }}
                 className={`cursor-pointer rounded-card border p-3 text-left transition-colors duration-100 ease-out ${
                   isActive
-                    ? "border-light-primary bg-light-primary-soft shadow-sm dark:border-dark-primary dark:bg-dark-primary-soft"
+                    ? "border-light-primary bg-light-primary-soft dark:border-dark-primary dark:bg-dark-primary-soft"
                     : "border-light-outline bg-light-surface hover:border-light-outline-strong dark:border-dark-outline dark:bg-dark-surface dark:hover:border-dark-outline-strong"
                 }`}
               >
@@ -317,7 +317,7 @@ export default function AnalyticsTab({
                     }}
                     className="grid w-full cursor-pointer grid-cols-12 items-center gap-3 rounded-md px-3 py-2 text-left transition-colors duration-100 ease-out hover:bg-light-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:hover:bg-dark-surface-subtle dark:focus-visible:ring-dark-primary"
                   >
-                    <span className="col-span-5 truncate font-label text-label-lg text-light-on-surface sm:col-span-3 dark:text-dark-on-surface">
+                    <span className="col-span-5 truncate font-mono text-label-lg text-light-on-surface sm:col-span-3 dark:text-dark-on-surface">
                       {entry.name}
                     </span>
 

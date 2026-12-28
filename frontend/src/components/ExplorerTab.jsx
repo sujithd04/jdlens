@@ -794,7 +794,7 @@ export default function ExplorerTab({
                     }}
                     className={`flex cursor-pointer flex-col gap-2 rounded-card border p-4 transition-colors duration-100 ease-out ${
                       isSelected
-                        ? "border-light-primary bg-light-primary-soft shadow-sm dark:border-dark-primary dark:bg-dark-primary-soft"
+                        ? "border-light-primary bg-light-primary-soft dark:border-dark-primary dark:bg-dark-primary-soft"
                         : "border-light-outline bg-light-surface hover:border-light-outline-strong dark:border-dark-outline dark:bg-dark-surface dark:hover:border-dark-outline-strong"
                     }`}
                   >
@@ -873,12 +873,12 @@ export default function ExplorerTab({
                       item.ctc_needs_review) && (
                       <div className="flex flex-wrap items-center gap-1.5">
                         {(item.ctc_raw_short || item.ctc) && (
-                          <span className="rounded-md bg-light-emerald-soft px-2 py-0.5 font-mono text-mono-sm font-medium text-light-on-emerald-soft dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft">
+                          <span className="rounded-md bg-light-emerald-soft px-2 py-0.5 font-mono text-mono-sm font-medium text-light-on-emerald-soft tabular-nums dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft">
                             {item.ctc_raw_short || item.ctc}
                           </span>
                         )}
                         {item.base_lpa != null && (
-                          <span className="rounded-md bg-light-surface-subtle px-2 py-0.5 font-mono text-mono-sm text-light-on-surface-muted dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted">
+                          <span className="rounded-md bg-light-surface-subtle px-2 py-0.5 font-mono text-mono-sm text-light-on-surface-muted tabular-nums dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted">
                             Base {item.base_lpa}L
                           </span>
                         )}
@@ -900,7 +900,7 @@ export default function ExplorerTab({
                         {skills.slice(0, 3).map((sk) => (
                           <span
                             key={sk}
-                            className={`rounded-md px-2 py-0.5 font-label text-label-sm ${
+                            className={`rounded-md px-2 py-0.5 font-mono text-label-sm ${
                               skillsFilter.includes(sk)
                                 ? "bg-light-emerald-soft text-light-on-emerald-soft dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft"
                                 : isSelected

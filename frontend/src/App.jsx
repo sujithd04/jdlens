@@ -628,8 +628,8 @@ export default function App() {
                   sidebarCollapsed ? "justify-center" : "gap-2.5"
                 } ${
                   isActive
-                    ? "bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-primary-soft dark:text-dark-on-primary-soft"
-                    : "text-light-on-surface-muted hover:bg-light-surface-subtle hover:text-light-on-surface dark:text-dark-on-surface-muted dark:hover:bg-dark-surface-subtle dark:hover:text-dark-on-surface"
+                    ? "border border-light-primary/20 bg-light-primary-soft text-light-on-primary-soft dark:border-dark-primary/30 dark:bg-dark-primary-soft dark:text-dark-on-primary-soft"
+                    : "border border-transparent text-light-on-surface-muted hover:bg-light-surface-subtle hover:text-light-on-surface dark:text-dark-on-surface-muted dark:hover:bg-dark-surface-subtle dark:hover:text-dark-on-surface"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
