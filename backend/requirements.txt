@@ -7,3 +7,5 @@ pgvector
 google-genai
 python-dotenv
 pypdf
+
+pdfplumber

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from ..auth import get_current_user
 from ..db import db_connection, get_db
+from ..services.proforma_parser import parse_proforma_tags
 from ..services.rag import index_custom_jd
 from ..services.skills import CANONICAL_SKILL_MAP, classify_profile, extract_skills
 
@@ -266,7 +267,10 @@ def _get_ras_list_cache() -> list[dict]:
                    CASE WHEN TRIM(COALESCE(p.drive_jd_text, '')) != '' THEN 1 ELSE 0 END AS has_drive_jd,
                    COALESCE(pi.profile_category, 'Other') AS profile_category,
                    COALESCE(pi.sub_profile, 'General') AS sub_profile,
-                   COALESCE(pi.skills_json, '[]') AS skills_json
+                   COALESCE(pi.skills_json, '[]') AS skills_json,
+                   pi.ctc_min_lpa, pi.ctc_max_lpa, pi.base_lpa, pi.ctc_currency,
+                   pi.ctc_period, pi.ctc_raw_short, pi.ctc_needs_review,
+                   pi.location_tag, pi.min_cgpa, pi.role_tags
             FROM proformas p
             LEFT JOIN proforma_index pi ON p.id = pi.proforma_id
             ORDER BY p.id DESC
@@ -288,6 +292,16 @@ def _get_ras_list_cache() -> list[dict]:
             "location": hdr.get("location", ""),
             "has_drive_jd": bool(r["has_drive_jd"]),
             "skills": _parse_skills_json(r["skills_json"]),
+            "ctc_min_lpa": r["ctc_min_lpa"],
+            "ctc_max_lpa": r["ctc_max_lpa"],
+            "base_lpa": r["base_lpa"],
+            "ctc_currency": r["ctc_currency"],
+            "ctc_period": r["ctc_period"],
+            "ctc_raw_short": r["ctc_raw_short"],
+            "ctc_needs_review": bool(r["ctc_needs_review"]),
+            "location_tag": r["location_tag"],
+            "min_cgpa": r["min_cgpa"],
+            "role_tags": list(r["role_tags"] or []),
         })
 
     if cached_items:
@@ -305,6 +319,9 @@ def list_proformas(
     status: Optional[str] = None,
     starred_only: bool = False,
     include_custom: bool = True,
+    sort: str = Query(default="newest"),
+    min_ctc: Optional[str] = Query(default=None),
+    role_tag: Optional[str] = Query(default=None),
     limit: int = Query(default=40, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     current_user: dict = Depends(get_current_user),
@@ -350,6 +367,22 @@ def list_proformas(
     has_profile_filter = bool(profile_filter and profile_filter.lower() != "all")
     has_sub_filter = bool(sub_filter and sub_filter.lower() != "all")
     status_filter = status.strip() if status and status.strip().lower() != "all" else None
+    sort_key = (sort or "newest").strip().lower()
+    if sort_key not in {"newest", "ctc_desc", "ctc_asc", "base_desc"}:
+        sort_key = "newest"
+    min_ctc_val: Optional[float] = None
+    if min_ctc is not None:
+        raw_min = min_ctc.strip()
+        if raw_min and raw_min.lower() != "all":
+            try:
+                min_ctc_val = float(raw_min)
+            except ValueError:
+                min_ctc_val = None
+    role_tag_filter = (
+        role_tag.strip().lower()
+        if role_tag and role_tag.strip() and role_tag.strip().lower() != "all"
+        else None
+    )
     required_skills: set[str] = set()
     if skill and skill.strip():
         s = skill.strip()
@@ -384,7 +417,10 @@ def list_proformas(
                     SELECT id, company_name, role, source, package_info,
                            COALESCE(profile_category, 'Other') AS profile_category,
                            COALESCE(sub_profile, 'General') AS sub_profile,
-                           COALESCE(skills_json, '[]') AS skills_json
+                           COALESCE(skills_json, '[]') AS skills_json,
+                           ctc_min_lpa, ctc_max_lpa, base_lpa, ctc_currency,
+                           ctc_period, ctc_raw_short, ctc_needs_review,
+                           location_tag, min_cgpa, role_tags
                     FROM custom_jds
                     WHERE {' AND '.join(custom_where)}
                     ORDER BY id DESC
@@ -392,6 +428,15 @@ def list_proformas(
                 for cr in db.execute(custom_sql, custom_params).fetchall():
                     row_skills = _parse_skills_json(cr["skills_json"])
                     if required_skills and not required_skills.issubset(set(row_skills)):
+                        continue
+                    cr_role_tags = list(cr["role_tags"] or [])
+                    if min_ctc_val is not None and (
+                        cr["ctc_max_lpa"] is None or cr["ctc_max_lpa"] < min_ctc_val
+                    ):
+                        continue
+                    if role_tag_filter and not any(
+                        rt.lower() == role_tag_filter for rt in cr_role_tags
+                    ):
                         continue
                     hdr = extract_header_fields({"package_info": cr["package_info"]})
                     results.append({
@@ -407,6 +452,16 @@ def list_proformas(
                         "location": hdr.get("location", ""),
                         "has_drive_jd": False,
                         "skills": row_skills,
+                        "ctc_min_lpa": cr["ctc_min_lpa"],
+                        "ctc_max_lpa": cr["ctc_max_lpa"],
+                        "base_lpa": cr["base_lpa"],
+                        "ctc_currency": cr["ctc_currency"],
+                        "ctc_period": cr["ctc_period"],
+                        "ctc_raw_short": cr["ctc_raw_short"],
+                        "ctc_needs_review": bool(cr["ctc_needs_review"]),
+                        "location_tag": cr["location_tag"],
+                        "min_cgpa": cr["min_cgpa"],
+                        "role_tags": cr_role_tags,
                         "status": "interested",
                         "is_starred": False,
                         "has_notes": False,
@@ -429,6 +484,14 @@ def list_proformas(
             continue
         if required_skills and not required_skills.issubset(set(base_item["skills"])):
             continue
+        if min_ctc_val is not None and (
+            base_item["ctc_max_lpa"] is None or base_item["ctc_max_lpa"] < min_ctc_val
+        ):
+            continue
+        if role_tag_filter and not any(
+            rt.lower() == role_tag_filter for rt in (base_item.get("role_tags") or [])
+        ):
+            continue
 
         tr = tracking_map.get(pid)
         item_status = (tr["status"] if tr and tr.get("status") else "unreviewed")
@@ -446,6 +509,23 @@ def list_proformas(
             "is_starred": item_starred,
             "has_notes": item_notes,
         })
+
+    if sort_key == "ctc_desc":
+        results.sort(
+            key=lambda item: (item["ctc_max_lpa"] is None, -(item["ctc_max_lpa"] or 0.0), -item["id"])
+        )
+    elif sort_key == "ctc_asc":
+        results.sort(
+            key=lambda item: (item["ctc_max_lpa"] is None, (item["ctc_max_lpa"] or 0.0), -item["id"])
+        )
+    elif sort_key == "base_desc":
+        results.sort(
+            key=lambda item: (item["base_lpa"] is None, -(item["base_lpa"] or 0.0), -item["id"])
+        )
+    else:
+        results.sort(
+            key=lambda item: (0 if item["source"] == "custom" else 1, -item["id"])
+        )
 
     total_count = len(results)
     paged = results[offset : offset + limit]
@@ -500,6 +580,16 @@ def get_proforma_detail(
             "drive_jd_text": "",
             "drive_urls": [],
             "skills": skills,
+            "ctc_min_lpa": d.get("ctc_min_lpa"),
+            "ctc_max_lpa": d.get("ctc_max_lpa"),
+            "base_lpa": d.get("base_lpa"),
+            "ctc_currency": d.get("ctc_currency"),
+            "ctc_period": d.get("ctc_period"),
+            "ctc_raw_short": d.get("ctc_raw_short"),
+            "ctc_needs_review": bool(d.get("ctc_needs_review")),
+            "location_tag": d.get("location_tag"),
+            "min_cgpa": d.get("min_cgpa"),
+            "role_tags": list(d.get("role_tags") or []),
             "status": "interested",
             "is_starred": False,
             "notes": "",
@@ -511,6 +601,9 @@ def get_proforma_detail(
                COALESCE(pi.profile_category, 'Other') AS profile_category,
                COALESCE(pi.sub_profile, 'General') AS sub_profile,
                pi.skills_json AS skills_json,
+               pi.ctc_min_lpa, pi.ctc_max_lpa, pi.base_lpa, pi.ctc_currency,
+               pi.ctc_period, pi.ctc_raw_short, pi.ctc_needs_review,
+               pi.location_tag, pi.min_cgpa, pi.role_tags,
                COALESCE(t.status, 'unreviewed') AS status,
                COALESCE(t.is_starred, 0) AS is_starred,
                COALESCE(t.notes, '') AS notes
@@ -555,6 +648,16 @@ def get_proforma_detail(
         "drive_jd_text": d.get("drive_jd_text") or "",
         "drive_urls": drive_urls,
         "skills": skills,
+        "ctc_min_lpa": d.get("ctc_min_lpa"),
+        "ctc_max_lpa": d.get("ctc_max_lpa"),
+        "base_lpa": d.get("base_lpa"),
+        "ctc_currency": d.get("ctc_currency"),
+        "ctc_period": d.get("ctc_period"),
+        "ctc_raw_short": d.get("ctc_raw_short"),
+        "ctc_needs_review": bool(d.get("ctc_needs_review")),
+        "location_tag": d.get("location_tag"),
+        "min_cgpa": d.get("min_cgpa"),
+        "role_tags": list(d.get("role_tags") or []),
         "status": d["status"],
         "is_starred": bool(d["is_starred"]),
         "notes": d["notes"],
@@ -622,13 +725,24 @@ def add_custom_jd(
             seen_sk.add(k)
             merged_skills.append(cleaned)
 
+    tags = parse_proforma_tags({
+        "package_info": payload.package_info.strip(),
+        "clean_text": enriched_text,
+        "role": payload.role.strip(),
+        "profile": (payload.source or "Other").strip(),
+        "profile_category": profile_cat,
+        "sub_profile": sub_prof,
+    })
+
     row = db.execute(
         """
         INSERT INTO custom_jds (
             user_id, company_name, role, source, package_info, full_text,
-            profile_category, sub_profile, skills_json
+            profile_category, sub_profile, skills_json,
+            ctc_min_lpa, ctc_max_lpa, base_lpa, ctc_currency, ctc_period,
+            ctc_raw_short, ctc_needs_review, location_tag, min_cgpa, role_tags
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING id
         """,
         (
@@ -641,6 +755,16 @@ def add_custom_jd(
             profile_cat,
             sub_prof,
             json.dumps(merged_skills),
+            tags["ctc_min_lpa"],
+            tags["ctc_max_lpa"],
+            tags["base_lpa"],
+            tags["ctc_currency"],
+            tags["ctc_period"],
+            tags["ctc_raw_short"],
+            bool(tags["ctc_needs_review"]),
+            tags["location_tag"],
+            tags["min_cgpa"],
+            list(tags["role_tags"] or []),
         ),
     ).fetchone()
     db.commit()
@@ -678,6 +802,16 @@ def add_custom_jd(
         "profile_category": profile_cat,
         "sub_profile": sub_prof,
         "skills": merged_skills,
+        "ctc_min_lpa": tags["ctc_min_lpa"],
+        "ctc_max_lpa": tags["ctc_max_lpa"],
+        "base_lpa": tags["base_lpa"],
+        "ctc_currency": tags["ctc_currency"],
+        "ctc_period": tags["ctc_period"],
+        "ctc_raw_short": tags["ctc_raw_short"],
+        "ctc_needs_review": bool(tags["ctc_needs_review"]),
+        "location_tag": tags["location_tag"],
+        "min_cgpa": tags["min_cgpa"],
+        "role_tags": list(tags["role_tags"] or []),
         "rag_indexed": rag_indexed,
         "indexed_chunks": indexed_chunks,
         "rag_error": rag_error,

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ClipboardCopy,
   FileSearch,
   Loader2,
   Plus,
@@ -45,7 +46,10 @@ export default function MatcherTab({
   knownSkills = [],
   profileCounts = [],
   availableSkills = [],
+  queuedSkillSet = new Set(),
+  onQueueSkill,
   onKnownSkillsUpdated,
+  onOpenCopySkills,
 }) {
   const textStorageKey = `jdlens_u${userId}_resume_skills_text`;
 
@@ -483,6 +487,16 @@ export default function MatcherTab({
               )}
               Add
             </button>
+            {onOpenCopySkills && (
+              <button
+                type="button"
+                onClick={() => onOpenCopySkills("current")}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-light-outline bg-light-surface px-2.5 py-1.5 font-label text-label-md text-light-on-surface transition-colors duration-100 hover:border-light-primary/60 hover:text-light-primary dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface dark:hover:border-dark-primary/60 dark:hover:text-dark-primary"
+              >
+                <ClipboardCopy className="h-3.5 w-3.5" />
+                Copy Skills
+              </button>
+            )}
           </div>
 
           {knownSkills.length === 0 ? (
@@ -847,35 +861,64 @@ export default function MatcherTab({
                         {inspectResult.missing_skills.map((sk) => {
                           const snippet = inspectResult.gap_snippets?.[sk] || "";
                           const isExpanded = Boolean(expandedGaps[sk]);
+                          const isQueued = queuedSkillSet.has(sk.toLowerCase());
                           return (
                             <div
                               key={sk}
                               className="overflow-hidden rounded-lg border border-light-outline dark:border-dark-outline"
                             >
-                              <button
-                                type="button"
-                                aria-expanded={isExpanded}
-                                onClick={() => toggleGapExpand(sk)}
-                                className="flex w-full cursor-pointer items-center justify-between gap-3 bg-light-amber-soft/50 px-4 py-2.5 text-left transition-colors duration-100 hover:bg-light-amber-soft dark:bg-dark-amber-soft/40 dark:hover:bg-dark-amber-soft/65"
-                              >
-                                <div className="flex min-w-0 items-center gap-2">
-                                  <span className="shrink-0 rounded-full bg-light-amber-soft px-2.5 py-0.5 font-label text-label-sm text-light-on-amber-soft dark:bg-dark-amber-soft dark:text-dark-on-amber-soft">
-                                    {sk}
+                              <div className="flex w-full items-center justify-between gap-2 bg-light-amber-soft/50 px-4 py-2.5 transition-colors duration-100 hover:bg-light-amber-soft dark:bg-dark-amber-soft/40 dark:hover:bg-dark-amber-soft/65">
+                                <button
+                                  type="button"
+                                  aria-expanded={isExpanded}
+                                  onClick={() => toggleGapExpand(sk)}
+                                  className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 text-left"
+                                >
+                                  <div className="flex min-w-0 items-center gap-2">
+                                    <span className="shrink-0 rounded-full bg-light-amber-soft px-2.5 py-0.5 font-label text-label-sm text-light-on-amber-soft dark:bg-dark-amber-soft dark:text-dark-on-amber-soft">
+                                      {sk}
+                                    </span>
+                                    <span className="truncate font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                                      Missing from your {knownSkills.length} saved skills
+                                    </span>
+                                  </div>
+                                  <span className="inline-flex shrink-0 items-center gap-1 font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                                    {snippet ? "JD Context" : "No snippet"}
+                                    {snippet &&
+                                      (isExpanded ? (
+                                        <ChevronDown className="h-4 w-4" />
+                                      ) : (
+                                        <ChevronRight className="h-4 w-4" />
+                                      ))}
                                   </span>
-                                  <span className="truncate font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                                    Missing from your {knownSkills.length} saved skills
-                                  </span>
-                                </div>
-                                <span className="inline-flex shrink-0 items-center gap-1 font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                                  {snippet ? "JD Context" : "No snippet"}
-                                  {snippet &&
-                                    (isExpanded ? (
-                                      <ChevronDown className="h-4 w-4" />
-                                    ) : (
-                                      <ChevronRight className="h-4 w-4" />
-                                    ))}
-                                </span>
-                              </button>
+                                </button>
+                                {onQueueSkill && (
+                                  <button
+                                    type="button"
+                                    disabled={isQueued}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!isQueued) {
+                                        onQueueSkill({
+                                          skill_name: sk,
+                                          role_tag: inspectResult.profile_category || "General",
+                                          source_proforma_id:
+                                            selectedTarget?.source === "ras"
+                                              ? selectedTarget.id
+                                              : null,
+                                        });
+                                      }
+                                    }}
+                                    className={`shrink-0 rounded-full px-2.5 py-0.5 font-label text-label-sm transition-colors ${
+                                      isQueued
+                                        ? "border border-light-outline bg-light-surface-subtle text-light-on-surface-muted dark:border-dark-outline dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted"
+                                        : "cursor-pointer bg-light-primary-soft text-light-on-primary-soft hover:opacity-85 dark:bg-dark-primary-soft dark:text-dark-on-primary-soft"
+                                    }`}
+                                  >
+                                    {isQueued ? "Queued" : "+ Learn"}
+                                  </button>
+                                )}
+                              </div>
 
                               {isExpanded && snippet && (
                                 <div className="flex flex-col gap-1 border-t border-light-outline bg-light-surface p-4 dark:border-dark-outline dark:bg-dark-surface">

@@ -142,3 +142,86 @@ Deployed **JDLens** (frontend on Cloudflare Pages) and the hardened **FastAPI** 
 
 ## Phase 7 - Stitch AI UI Redesign
 - Ported classic light-mode SaaS design system from Google Stitch via Antigravity across App, Market Overview, JD Explorer, Skill Matcher, JDPilot, and Add JD Modal while preserving all API contracts, guest localStorage state, and RAG guardrails.
+
+---
+
+## Operations & Sync Log
+
+### 2026-12-28 — Incremental Neon Sync & Local DNS Fix (Berozgaar / JDLens)
+1. **Sync run (`python sync_from_browser.py`):**
+   - `[1/4]` Fetched 7 new proformas: `6596, 6593, 6588, 6595, 6592, 6590, 6589`.
+   - `[2/4]` Upserted unseen proformas + Drive JDs into Neon (incl. ID `6593` Dayananda Sagar University, Bengaluru, Drive JD `len=3505`).
+   - Minor warning logged: `fitz` API deprecation warning (switch to `import pymupdf` later).
+2. **Issue faced (Neon DNS refusal):**
+   - `[3/4]` `backend/scripts/finish_ingest.py` failed after 7 retries with `[Errno 11001] getaddrinfo failed` on `ep-sparkling-feather-bitzcam6-pooler.c-5.ap-southeast-1.aws.neon.tech`.
+   - Root cause: local ISP/router DNS returned `RCODE_REFUSED`, while `Resolve-DnsName ... -Server 1.1.1.1` resolved CNAME + A/AAAA records cleanly.
+   - Elevation snag: `Set-DnsClientServerAddress` and `ipconfig /flushdns` failed with `PermissionDenied` / requires elevation in non-admin PowerShell (Tailscale adapter was also Up).
+3. **Fix applied:**
+   - Opened elevated PowerShell (`Start-Process powershell -Verb RunAs`), set Wi-Fi DNS to Cloudflare IPv4/IPv6 (`1.1.1.1`, `1.0.0.1`, `2606:4700:4700::1111`, `2606:4700:4700::1001`), ran `ipconfig /flushdns`, and confirmed `Resolve-DnsName` worked without `-Server`.
+4. **Recovery & final index state:**
+   - Re-ran `python backend/scripts/finish_ingest.py` directly (skipped re-scraping).
+   - Embedded `10/543` remaining proformas (existing chunks: `2776`) -> `+10p, +39c, 6634 tokens` in `2.9s` (total runtime `14.8s`; `jina-embeddings-v5-text-nano`, `768` dims). Likely covered the 7 newly fetched IDs plus 3 earlier pending IDs (`6587, 6584, 6583`).
+   - Final Neon state: `543/543` proformas | `2815` chunks.
+5. **Open follow-ups:**
+   - Step `[4/4]` of `sync_from_browser.py` (`TRUNCATE TABLE rag_cache`) was skipped when `[3/4]` exited early — verify/run it and confirm live site shows `543` proformas + ID `6593` details.
+   - Clean up empty `COMMANDS.md` if consolidating into `COMMANDS.txt`.
+   - Runbook note: keep Cloudflare DNS (`1.1.1.1`) on local Wi-Fi to avoid repeat Neon `RCODE_REFUSED` failures during local syncs (deployed cloud hosts are unaffected).
+
+---
+
+## Planned Feature Specs (2026-12-28) — Berozgaar First, Then JDLens
+
+- **Target Database:** Neon Postgres (not SQLite).
+- **Rollout Strategy:** Implement and validate in **Berozgaar** first, logging real challenges and mitigations under each feature before porting to **JDLens** (no parallel dual-repo updates).
+- **Build Order:** (1) Tags + CTC/Base sort with dry-run backfill, (2) Learning Queue, (3) 1-page PDF Technical Skills extractor + 5-slot `user_resumes`.
+
+### 1. Precomputed Proforma Tags & CTC/Base Sort (`ExplorerTab`)
+- **Schema (`proforma_index`, mirrored on `custom_jds`):** Denormalized indexed columns: `ctc_min_lpa`, `ctc_max_lpa`, `base_lpa`, `ctc_currency` (`INR`/`USD`/`JPY`/`OTHER`), `ctc_period` (`annual`/`monthly`), `ctc_raw_short`, `ctc_needs_review` (bool), `location_tag`, `min_cgpa`, `role_tags` (`TEXT[]` with GIN index). B-tree indexes on `ctc_max_lpa` and `base_lpa`.
+- **Strict Numeric Rule:** Populate `*_lpa` ONLY for INR annual pay. Set `*_lpa = NULL` for USD/JPY/other currencies, undisclosed values, and monthly stipends (keep raw display text); sort `DESC NULLS LAST` so non-INR and monthly stipends never mix with full-time INR CTCs. Flag ambiguous/multi-tier text (B.Tech vs M.Tech, bonuses/ESOPs) via `ctc_needs_review` instead of guessing.
+- **Parser & Backfill:** Shared parser module (decoupled for later JDLens port) used in `sync_from_browser.py` / `finish_ingest.py`, custom JD save, and a one-time backfill script over the existing 543 proformas.
+- **Backfill Safety:** Run `--dry-run` first to compare raw vs. parsed values and review edge cases; run `--apply` only against a backup or Neon branch.
+- **UI & RAG:** `ExplorerTab` sort dropdown (`Newest`, `CTC High->Low`, `CTC Low->High`, `Base High->Low`) + optional Min CTC / Role tag filter pills. Propagate key tags to `rag_chunks` metadata for future SQL+RAG filters.
+
+### 2. Multi-Resume Storage & Technical Skills PDF Extractor (`MatcherTab`)
+- **Parser:** Deterministic parser (no LLM). Start with PyMuPDF (`import pymupdf`, replacing deprecated `fitz`) in private Berozgaar; note AGPLv3 license review before any closed-source public launch (swap to permissive `pypdf`/`pdfplumber` if needed).
+- **Validation & Extraction:** `.pdf` only, ~1–2 MB cap, 1-page max. Extract layout-ordered blocks; regex-slice `"Technical Skills"` (and similar headings) up to next section heading; run `CANONICAL_SKILL_MAP` matcher; show editable preview before applying.
+- **Table `user_resumes` (per-user isolated, max 5 rows):** `id`, `user_id`, `label`, `filename`, `page_count`, `full_text`, `tech_skills_text`, `extracted_skills_json`, `is_active`, `created_at`, `updated_at`. Skip raw PDF blobs (`BYTEA`) in v1.
+- **Skill Apply Safety:** Default to **Add** mode. **Replace** mode requires explicit confirmation showing the exact diff (skills to be added vs. manually added skills to be removed).
+- **UI v1:** Single active resume flow inside `MatcherTab` + minimal `X/5` counter and delete; defer multi-resume switcher UI.
+
+### 3. Skills Learning Queue (sub-view inside `MatcherTab`, no new navbar tab)
+- **Table `user_learning_queue` (per-user isolated):** `id`, `user_id`, `skill_name`, `status` (`to_learn`/`learning`/`done`), `priority` (`high`/`medium`/`low`), `notes` (short scratchpad/links), `source_proforma_id`, `updated_at`.
+- **Features:** 1-click `+ Learn` from missing skills (Match Inspector / Top Skills), live `"asked by X / Y starred"` demand badge, **Mark Done** -> 1-click move to `user_skills.known=1`, 1-click **Export to Markdown** checklist.
+
+### 4. Public Mode & Security Guardrails (for later public rollout)
+- **Backend Enforcement:** Enforce auth and authorization strictly on the backend, never via `VITE_APP_MODE` (frontend flag is UI-only).
+- **Data Isolation:** Public mode must never read private proforma data; compute `"asked by X"` counts solely from the user's own local/public JDs (or hide if none).
+- **Stateless Public Endpoints:** Public stateless endpoints (JD tag parse, `/api/public/parse-resume`) must enforce server-side size/page limits and IP rate limiting, write nothing to DB, and NOT log raw resume text or PII.
+- **Public Storage:** Save parsed resume records (text-only, max 5, no base64 PDFs), tags, and learning queue in `localStorage`.
+
+
+
+## Phase 8 - Step 1: Precomputed JD Tags & CTC/Base Sort
+- Ported deterministic proforma_parser.py and backfill_tags.py (strict INR-only *_lpa, USD/non-INR NULLS LAST, normalized locations, min_cgpa, role_tags) and added 10 idempotent tag columns + 3 indexes on proforma_index and custom_jds.
+- Backfilled all 121 JDLens proforma_index rows in Neon (121 USD rows cleanly set to ctc_max_lpa=NULL, ctc_currency=USD, ctc_needs_review=0).
+- Updated proformas.py (_get_ras_list_cache, list_proformas with safe Optional[str] min_ctc & allowlisted sort, detail, custom JD insert) and ExplorerTab.jsx (Sort dropdown, Min CTC pills, ctc_raw_short/Base/review badges, no duplicate role dropdown).
+
+## Phase 8 - Step 2B: Learning Queue UI & Cross-Tab +Learn Wiring
+- **Changes:** Added localStorage queue adapter in guestStorage.js, queue + demand API methods in api.js, ported LearningQueueTab.jsx (Role Tag grouping, drag-and-drop + up/down reorder, no sort dropdown, demand badges, promote to known skills), added top-level Learning Queue tab with live badge in App.jsx, and wired 1-click +Learn/Queued buttons in MatcherTab and AnalyticsTab.
+- **Challenge & Mitigation:** Guest visitors need identical UX without writing to Neon Postgres. Unified App.jsx handlers switch between authenticated DB routes and guestStorage + stateless /api/learning-queue/demand enrichment, updating Readiness % immediately on skill promotion.
+
+## Phase 8 - Step 2B: Learning Queue UI & Cross-Tab +Learn Wiring
+- **Changes:** Added localStorage queue adapter in guestStorage.js, queue + demand API methods in api.js, ported LearningQueueTab.jsx (Role Tag grouping, drag-and-drop + up/down reorder, no sort dropdown, demand badges, promote to known skills), added top-level Learning Queue tab with live badge in App.jsx, and wired 1-click +Learn/Queued buttons in MatcherTab and AnalyticsTab.
+- **Challenge & Mitigation:** Guest visitors need identical UX without writing to Neon Postgres. Unified App.jsx handlers switch between authenticated DB routes and guestStorage + stateless /api/learning-queue/demand enrichment, updating Readiness % immediately on skill promotion.
+
+## Phase 8 - Step 3A: 1-Page PDF Resume Parser & Backend
+- **Changes:** Replaced PyMuPDF with MIT pdfplumber in resume_parser.py, fixed C/R extraction in skills.py, added user_resumes DDL in db.py, locked /api/resumes* behind require_authenticated_user (5-slot 409) and added stateless IP-rate-limited POST /api/public/parse-resume.
+- **Challenges & Mitigations:** Avoided AGPLv3 pymupdf for public deployment via pdfplumber font/bbox/rule line grouping; enforced %PDF-/2MB/1-page checks with zero DB writes and zero PII logging for guests.
+
+## Phase 8 - Step 3B: Resume Extractor UI & Guest 5-Slot Storage
+- **Changes:** Added text-only 5-slot guest resume storage in guestStorage.js, FormData endpoints in api.js, and 1-page PDF upload + editable preview + Add/Replace diff confirm in MatcherTab.jsx.
+- **Challenges & Mitigations:** Prevented Berozgaar regressions via file-input reset, deletingResumeId lock + 404 handling + preview state wipe on delete, and strict Array.isArray(res?.all_known_skills) guard.
+
+## Phase 8 - Step 4: Collapsible Sidebar & CopySkillsModal
+- **Changes:** Ported CopySkillsModal.jsx (Obsidian Markdown, Resume comma-separated, Plain Bullets, Role Tag filters, Exclude Done, demand/notes toggles) wired to App sidebar (Combined), LearningQueueTab (To Learn, replacing duplicate Markdown export), and MatcherTab (Current Skills); replaced overflowing top bar in App.jsx with collapsible left sidebar (~220px/64px) + mobile drawer.
+- **Challenges & Mitigations:** Preserved JDLens public guest architecture (dynamic JD count badge, Reset My Data, cold-start banner, VITE_ENABLE_ADMIN gate) while eliminating horizontal tab overflow across desktop and mobile.

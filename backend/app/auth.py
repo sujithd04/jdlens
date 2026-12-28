@@ -129,6 +129,14 @@ def get_current_user(
         }
 
 
+def require_authenticated_user(
+    current_user: dict = Depends(get_current_user),
+) -> dict:
+    if not current_user or int(current_user.get("id") or 0) <= 0:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    return current_user
+
+
 def require_admin_secret(
     x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
 ) -> None:

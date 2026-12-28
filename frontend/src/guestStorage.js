@@ -9,6 +9,8 @@ export const GUEST_KEYS = {
   STARS: "jdlens_guest_stars",
   NOTES: "jdlens_guest_notes",
   CUSTOM_JDS: "jdlens_guest_custom_jds",
+  LEARNING_QUEUE: "jdlens_guest_learning_queue",
+  RESUMES: "jdlens_guest_resumes",
 };
 
 export const DEFAULT_SAMPLE_SKILLS = [
@@ -198,6 +200,193 @@ export function addGuestCustomJd(jd) {
 export function getGuestCustomJdById(id) {
   const numId = Number(id);
   return getGuestCustomJds().find((item) => Number(item.id) === numId) || null;
+}
+
+// --- Learning Queue ---
+function sortLearningQueue(list) {
+  return [...list].sort((a, b) => {
+    const tagCmp = (a.role_tag || "General").localeCompare(b.role_tag || "General");
+    if (tagCmp !== 0) return tagCmp;
+    const orderCmp = (a.sort_order ?? 0) - (b.sort_order ?? 0);
+    if (orderCmp !== 0) return orderCmp;
+    return (a.id ?? 0) - (b.id ?? 0);
+  });
+}
+
+function normalizeTagOrder(list, roleTag) {
+  const tag = (roleTag || "General").trim() || "General";
+  const inTag = list
+    .filter((it) => (it.role_tag || "General") === tag)
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || (a.id ?? 0) - (b.id ?? 0));
+  const orderMap = new Map();
+  inTag.forEach((it, idx) => orderMap.set(it.id, idx));
+  return list.map((it) =>
+    orderMap.has(it.id) ? { ...it, role_tag: tag, sort_order: orderMap.get(it.id) } : it
+  );
+}
+
+export function getGuestLearningQueue() {
+  const arr = readJson(GUEST_KEYS.LEARNING_QUEUE, []);
+  if (!Array.isArray(arr)) return [];
+  return sortLearningQueue(arr);
+}
+
+export function addGuestLearningItem({
+  skill_name,
+  role_tag = "General",
+  priority = "medium",
+  notes = "",
+  source_proforma_id = null,
+  position = "bottom",
+} = {}) {
+  const cleanedName = String(skill_name || "").trim();
+  const tag = String(role_tag || "General").trim() || "General";
+  const current = getGuestLearningQueue();
+  const existing = current.find(
+    (it) => String(it.skill_name || "").trim().toLowerCase() === cleanedName.toLowerCase()
+  );
+  if (existing) {
+    return { item: existing, already_exists: true };
+  }
+
+  const now = new Date().toISOString();
+  const item = {
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    skill_name: cleanedName,
+    role_tag: tag,
+    status: "to_learn",
+    priority: priority || "medium",
+    notes: notes || "",
+    source_proforma_id: source_proforma_id ?? null,
+    sort_order: 0,
+    created_at: now,
+    updated_at: now,
+  };
+
+  const inTag = current
+    .filter((it) => (it.role_tag || "General") === tag)
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || (a.id ?? 0) - (b.id ?? 0));
+  const others = current.filter((it) => (it.role_tag || "General") !== tag);
+
+  let insertIdx = inTag.length;
+  if (position === "top") {
+    insertIdx = 0;
+  } else if (typeof position === "number" && Number.isFinite(position)) {
+    insertIdx = Math.max(0, Math.min(Math.floor(position), inTag.length));
+  }
+  inTag.splice(insertIdx, 0, item);
+
+  const normalizedTag = inTag.map((it, idx) => ({ ...it, sort_order: idx }));
+  const nextItem = normalizedTag.find((it) => it.id === item.id) || item;
+  const next = sortLearningQueue([...others, ...normalizedTag]);
+  writeJson(GUEST_KEYS.LEARNING_QUEUE, next);
+  return { item: nextItem, already_exists: false };
+}
+
+export function updateGuestLearningItem(id, patch = {}) {
+  const numId = Number(id);
+  const current = getGuestLearningQueue();
+  let updated = null;
+  let next = current.map((it) => {
+    if (Number(it.id) !== numId) return it;
+    updated = {
+      ...it,
+      ...(patch.role_tag !== undefined ? { role_tag: String(patch.role_tag || "General").trim() || "General" } : {}),
+      ...(patch.status !== undefined ? { status: patch.status } : {}),
+      ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
+      ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+      ...(patch.sort_order !== undefined ? { sort_order: patch.sort_order } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    return updated;
+  });
+  if (updated && patch.role_tag !== undefined) {
+    next = normalizeTagOrder(next, updated.role_tag);
+    updated = next.find((it) => Number(it.id) === numId) || updated;
+  }
+  next = sortLearningQueue(next);
+  writeJson(GUEST_KEYS.LEARNING_QUEUE, next);
+  return updated;
+}
+
+export function deleteGuestLearningItem(id) {
+  const numId = Number(id);
+  const next = getGuestLearningQueue().filter((it) => Number(it.id) !== numId);
+  writeJson(GUEST_KEYS.LEARNING_QUEUE, next);
+  return next;
+}
+
+export function reorderGuestLearningQueue(items = []) {
+  const updates = new Map();
+  (items || []).forEach((u) => {
+    if (u && u.id != null) {
+      updates.set(Number(u.id), u);
+    }
+  });
+  const next = sortLearningQueue(
+    getGuestLearningQueue().map((it) => {
+      const u = updates.get(Number(it.id));
+      if (!u) return it;
+      return {
+        ...it,
+        ...(u.role_tag !== undefined ? { role_tag: String(u.role_tag || "General").trim() || "General" } : {}),
+        ...(u.sort_order !== undefined ? { sort_order: u.sort_order } : {}),
+        updated_at: new Date().toISOString(),
+      };
+    })
+  );
+  writeJson(GUEST_KEYS.LEARNING_QUEUE, next);
+  return next;
+}
+
+// --- Resumes (text-only metadata, max 5) ---
+const MAX_GUEST_RESUMES = 5;
+
+export function getGuestResumes() {
+  const arr = readJson(GUEST_KEYS.RESUMES, []);
+  return Array.isArray(arr) ? arr : [];
+}
+
+export function addGuestResume({
+  label = "",
+  filename = "resume.pdf",
+  page_count = 1,
+  tech_skills_text = "",
+  extracted_skills = [],
+} = {}) {
+  const current = getGuestResumes();
+  if (current.length >= MAX_GUEST_RESUMES) {
+    throw new Error(`Maximum ${MAX_GUEST_RESUMES} resumes allowed. Delete one before uploading.`);
+  }
+  const now = new Date().toISOString();
+  const cleanLabel =
+    String(label || "").trim().slice(0, 80) ||
+    String(filename || "Resume").replace(/\.pdf$/i, "").slice(0, 80) ||
+    "Resume";
+  const record = {
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    label: cleanLabel,
+    filename: String(filename || "resume.pdf"),
+    page_count: Number(page_count) || 1,
+    tech_skills_text: String(tech_skills_text || ""),
+    extracted_skills: Array.isArray(extracted_skills) ? extracted_skills : [],
+    is_active: true,
+    created_at: now,
+    updated_at: now,
+  };
+  const next = [
+    record,
+    ...current.map((r) => ({ ...r, is_active: false })),
+  ];
+  writeJson(GUEST_KEYS.RESUMES, next);
+  return record;
+}
+
+export function deleteGuestResume(id) {
+  const numId = Number(id);
+  const next = getGuestResumes().filter((r) => Number(r.id) !== numId);
+  writeJson(GUEST_KEYS.RESUMES, next);
+  return next;
 }
 
 // --- Reset ---

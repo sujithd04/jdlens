@@ -14,6 +14,8 @@ export default function AnalyticsTab({
   refreshKey,
   initialData = null,
   knownSkills = [],
+  queuedSkillSet = new Set(),
+  onQueueSkill,
   onExploreSkill,
   onAnalyticsLoaded,
   onEditSkills,
@@ -339,11 +341,49 @@ export default function AnalyticsTab({
                       </span>
                     </div>
 
-                    <div className="hidden justify-end sm:col-span-2 sm:flex">
+                    <div className="hidden justify-end gap-1.5 sm:col-span-2 sm:flex">
                       {entry.known ? (
                         <span className="rounded-full bg-light-emerald-soft px-2.5 py-0.5 font-label text-label-sm text-light-on-emerald-soft dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft">
                           Known
                         </span>
+                      ) : onQueueSkill ? (
+                        (() => {
+                          const isQueued = queuedSkillSet.has(
+                            String(entry.name || "").toLowerCase()
+                          );
+                          return (
+                            <span
+                              role="button"
+                              tabIndex={isQueued ? -1 : 0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!isQueued) {
+                                  onQueueSkill({
+                                    skill_name: entry.name,
+                                    role_tag: profile === "All" ? "General" : profile,
+                                  });
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (!isQueued && (e.key === "Enter" || e.key === " ")) {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  onQueueSkill({
+                                    skill_name: entry.name,
+                                    role_tag: profile === "All" ? "General" : profile,
+                                  });
+                                }
+                              }}
+                              className={`rounded-full px-2.5 py-0.5 font-label text-label-sm transition-colors ${
+                                isQueued
+                                  ? "border border-light-outline bg-light-surface-subtle text-light-on-surface-muted dark:border-dark-outline dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted"
+                                  : "cursor-pointer bg-light-primary-soft text-light-on-primary-soft hover:opacity-85 dark:bg-dark-primary-soft dark:text-dark-on-primary-soft"
+                              }`}
+                            >
+                              {isQueued ? "Queued" : "+ Learn"}
+                            </span>
+                          );
+                        })()
                       ) : (
                         <span className="rounded-full border border-light-outline bg-light-surface-subtle px-2.5 py-0.5 font-label text-label-sm text-light-on-surface-muted dark:border-dark-outline dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted">
                           Missing

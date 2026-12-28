@@ -490,7 +490,7 @@ def extract_skills_from_user_input(text: str) -> list[str]:
     tokens = re.split(r"[,|;\n??\t]+", normalized_block)
     for tok in tokens:
         cand = re.sub(r"^[-*??\s]+|[\s.]+$", "", tok).strip()
-        if not cand or len(cand) < 2 or len(cand) > 35:
+        if not cand or (len(cand) < 2 and cand not in {"C", "R"}) or len(cand) > 35:
             continue
         if len(cand.split()) > 4:
             continue

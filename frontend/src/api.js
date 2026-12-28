@@ -182,6 +182,59 @@ export const api = {
         limit,
       }),
     }),
+  getLearningQueue: () => request("/api/learning-queue"),
+  addLearningQueueItem: (body) =>
+    request("/api/learning-queue", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateLearningQueueItem: (id, body) =>
+    request(`/api/learning-queue/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  deleteLearningQueueItem: (id) =>
+    request(`/api/learning-queue/${id}`, {
+      method: "DELETE",
+    }),
+  promoteLearningQueueItem: (id) =>
+    request(`/api/learning-queue/${id}/promote`, {
+      method: "POST",
+    }),
+  reorderLearningQueue: (items) =>
+    request("/api/learning-queue/reorder", {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    }),
+  getLearningQueueDemand: (skills, starred_ids = []) =>
+    request("/api/learning-queue/demand", {
+      method: "POST",
+      body: JSON.stringify({ skills, starred_ids }),
+    }),
+
+  getResumes: () => request("/api/resumes"),
+  uploadResumePdf: (file, label = "") => {
+    const form = new FormData();
+    form.append("file", file);
+    if (label && label.trim()) form.append("label", label.trim());
+    return request("/api/resumes/upload", {
+      method: "POST",
+      body: form,
+    });
+  },
+  deleteResume: (id) =>
+    request(`/api/resumes/${id}`, {
+      method: "DELETE",
+    }),
+  parsePublicResumePdf: (file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request("/api/public/parse-resume", {
+      method: "POST",
+      body: form,
+    });
+  },
+
   streamChat: (opts) => streamChat(opts),
 };
 

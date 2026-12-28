@@ -176,6 +176,34 @@ def get_db():
         yield conn
 
 
+def ensure_proforma_tag_columns(conn: psycopg.Connection) -> None:
+    """Idempotently adds parsed tag columns and indexes to proforma_index and custom_jds."""
+    column_defs = (
+        "ctc_min_lpa REAL",
+        "ctc_max_lpa REAL",
+        "base_lpa REAL",
+        "ctc_currency TEXT",
+        "ctc_period TEXT",
+        "ctc_raw_short TEXT",
+        "ctc_needs_review BOOLEAN DEFAULT FALSE",
+        "location_tag TEXT",
+        "min_cgpa REAL",
+        "role_tags TEXT[] DEFAULT '{}'",
+    )
+    for table in ("proforma_index", "custom_jds"):
+        for col_def in column_defs:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col_def};")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_proforma_index_ctc_max ON proforma_index (ctc_max_lpa DESC NULLS LAST);"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_proforma_index_base ON proforma_index (base_lpa DESC NULLS LAST);"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_proforma_index_role_tags ON proforma_index USING GIN (role_tags);"
+    )
+
+
 def init_app_tables() -> None:
     """Creates all relational + pgvector tables and indexes in Neon Postgres."""
     conn = _connect_pg(
@@ -396,6 +424,26 @@ def init_app_tables() -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_rag_logs_created ON rag_logs(created_at DESC);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_rag_logs_visitor ON rag_logs(visitor_id);")
 
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS user_resumes (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                label TEXT NOT NULL DEFAULT '',
+                filename TEXT NOT NULL DEFAULT '',
+                page_count INTEGER NOT NULL DEFAULT 1,
+                full_text TEXT NOT NULL DEFAULT '',
+                tech_skills_text TEXT NOT NULL DEFAULT '',
+                extracted_skills_json TEXT NOT NULL DEFAULT '[]',
+                is_active BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at TIMESTAMPTZ DEFAULT NOW(),
+                updated_at TIMESTAMPTZ DEFAULT NOW()
+            )
+        """)
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_user_resumes_user_active ON user_resumes(user_id, is_active);"
+        )
+
+        ensure_proforma_tag_columns(conn)
         conn.commit()
     finally:
         conn.close()
@@ -403,6 +451,7 @@ def init_app_tables() -> None:
 
 def sync_proforma_index() -> None:
     """Backfills any missing proforma_index rows without slowing down cold starts."""
+    from .services.proforma_parser import parse_proforma_tags
     from .services.skills import classify_profile, extract_skills
 
     rebuild_flag = os.getenv("REBUILD_PROFORMA_INDEX", "").strip().lower() in {
@@ -422,7 +471,8 @@ def sync_proforma_index() -> None:
             conn.execute("DELETE FROM proforma_index")
 
         missing_rows = conn.execute("""
-            SELECT p.id, p.profile, p.role, p.clean_text, p.drive_jd_text
+            SELECT p.id, p.company_name, p.profile, p.role, p.package_info,
+                   p.eligibility, p.raw_json, p.clean_text, p.drive_jd_text
             FROM proformas p
             LEFT JOIN proforma_index pi ON p.id = pi.proforma_id
             WHERE pi.proforma_id IS NULL
@@ -436,17 +486,49 @@ def sync_proforma_index() -> None:
                     r["profile"] or "", r["role"] or "", full_text
                 )
                 skills = extract_skills(full_text)
-                to_insert.append((r["id"], profile_cat, sub_prof, json.dumps(skills)))
+                tags = parse_proforma_tags({
+                    **r,
+                    "profile_category": profile_cat,
+                    "sub_profile": sub_prof,
+                })
+                to_insert.append((
+                    r["id"],
+                    profile_cat,
+                    sub_prof,
+                    json.dumps(skills),
+                    tags["ctc_min_lpa"],
+                    tags["ctc_max_lpa"],
+                    tags["base_lpa"],
+                    tags["ctc_currency"],
+                    tags["ctc_period"],
+                    tags["ctc_raw_short"],
+                    bool(tags["ctc_needs_review"]),
+                    tags["location_tag"],
+                    tags["min_cgpa"],
+                    list(tags["role_tags"] or []),
+                ))
             with conn.cursor() as cur:
                 cur.executemany(
                     """
                     INSERT INTO proforma_index (
-                        proforma_id, profile_category, sub_profile, skills_json
-                    ) VALUES (%s, %s, %s, %s)
+                        proforma_id, profile_category, sub_profile, skills_json,
+                        ctc_min_lpa, ctc_max_lpa, base_lpa, ctc_currency, ctc_period,
+                        ctc_raw_short, ctc_needs_review, location_tag, min_cgpa, role_tags
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (proforma_id) DO UPDATE SET
                         profile_category = EXCLUDED.profile_category,
                         sub_profile = EXCLUDED.sub_profile,
-                        skills_json = EXCLUDED.skills_json
+                        skills_json = EXCLUDED.skills_json,
+                        ctc_min_lpa = EXCLUDED.ctc_min_lpa,
+                        ctc_max_lpa = EXCLUDED.ctc_max_lpa,
+                        base_lpa = EXCLUDED.base_lpa,
+                        ctc_currency = EXCLUDED.ctc_currency,
+                        ctc_period = EXCLUDED.ctc_period,
+                        ctc_raw_short = EXCLUDED.ctc_raw_short,
+                        ctc_needs_review = EXCLUDED.ctc_needs_review,
+                        location_tag = EXCLUDED.location_tag,
+                        min_cgpa = EXCLUDED.min_cgpa,
+                        role_tags = EXCLUDED.role_tags
                     """,
                     to_insert,
                 )

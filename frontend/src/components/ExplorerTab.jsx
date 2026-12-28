@@ -30,6 +30,20 @@ import ProfileFilterBar, { getProfileBadgeStyle } from "./ProfileFilterBar";
 
 const PAGE_SIZE = 40;
 
+const SORT_OPTIONS = [
+  { value: "newest", label: "Newest" },
+  { value: "ctc_desc", label: "CTC: High → Low" },
+  { value: "ctc_asc", label: "CTC: Low → High" },
+  { value: "base_desc", label: "Base: High → Low" },
+];
+
+const MIN_CTC_OPTIONS = [
+  { value: "", label: "All" },
+  { value: "10", label: "10+" },
+  { value: "20", label: "20+" },
+  { value: "30", label: "30+" },
+];
+
 const STATUS_OPTIONS = [
   {
     value: "unreviewed",
@@ -105,6 +119,8 @@ export default function ExplorerTab({
   );
   const [statusFilter, setStatusFilter] = useState("");
   const [starredOnly, setStarredOnly] = useState(false);
+  const [sortBy, setSortBy] = useState("newest");
+  const [minCtc, setMinCtc] = useState("");
 
   const [items, setItems] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -178,6 +194,8 @@ export default function ExplorerTab({
           skills: skillsParam,
           status: "",
           starred_only: false,
+          sort: sortBy,
+          min_ctc: minCtc || undefined,
           limit: starredOnly ? 200 : PAGE_SIZE,
           offset: 0,
         });
@@ -254,6 +272,8 @@ export default function ExplorerTab({
     skillsParam,
     statusFilter,
     starredOnly,
+    sortBy,
+    minCtc,
     refreshKey,
   ]);
 
@@ -269,6 +289,8 @@ export default function ExplorerTab({
         skills: skillsParam,
         status: "",
         starred_only: false,
+        sort: sortBy,
+        min_ctc: minCtc || undefined,
         limit: PAGE_SIZE,
         offset: items.length,
       });
@@ -498,7 +520,9 @@ export default function ExplorerTab({
     subProfile !== "All" ||
     skillsFilter.length > 0 ||
     Boolean(statusFilter) ||
-    starredOnly;
+    starredOnly ||
+    sortBy !== "newest" ||
+    Boolean(minCtc);
 
   const clearAllFilters = () => {
     setSearchInput("");
@@ -508,6 +532,8 @@ export default function ExplorerTab({
     setSkillsFilter([]);
     setStatusFilter("");
     setStarredOnly(false);
+    setSortBy("newest");
+    setMinCtc("");
   };
 
   const activeData = detail || selectedListItem;
@@ -584,6 +610,46 @@ export default function ExplorerTab({
               </option>
             ))}
           </select>
+
+          <select
+            aria-label="Sort proformas"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            className="cursor-pointer rounded-lg border border-light-outline bg-light-surface px-3 py-2 font-label text-label-lg text-light-on-surface focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:border-dark-outline dark:bg-dark-surface dark:text-dark-on-surface dark:focus:border-dark-primary dark:focus-visible:ring-dark-primary"
+          >
+            {SORT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <div
+            role="group"
+            aria-label="Minimum CTC (INR LPA)"
+            className="inline-flex items-center gap-1 rounded-lg border border-light-outline bg-light-surface-subtle p-1 dark:border-dark-outline dark:bg-dark-surface-subtle"
+          >
+            <span className="px-1.5 font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              CTC (LPA)
+            </span>
+            {MIN_CTC_OPTIONS.map((opt) => {
+              const active = minCtc === opt.value;
+              return (
+                <button
+                  key={opt.value || "all"}
+                  type="button"
+                  onClick={() => setMinCtc(opt.value)}
+                  className={`cursor-pointer rounded-md px-2 py-1 font-label text-label-sm transition-colors duration-100 ease-out ${
+                    active
+                      ? "bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary"
+                      : "text-light-on-surface-muted hover:text-light-on-surface dark:text-dark-on-surface-muted dark:hover:text-dark-on-surface"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
 
           <button
             type="button"
@@ -800,6 +866,34 @@ export default function ExplorerTab({
                       )}
                     </div>
 
+                    {/* Compensation Badges */}
+                    {(item.ctc_raw_short ||
+                      item.ctc ||
+                      item.base_lpa != null ||
+                      item.ctc_needs_review) && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(item.ctc_raw_short || item.ctc) && (
+                          <span className="rounded-md bg-light-emerald-soft px-2 py-0.5 font-mono text-mono-sm font-medium text-light-on-emerald-soft dark:bg-dark-emerald-soft dark:text-dark-on-emerald-soft">
+                            {item.ctc_raw_short || item.ctc}
+                          </span>
+                        )}
+                        {item.base_lpa != null && (
+                          <span className="rounded-md bg-light-surface-subtle px-2 py-0.5 font-mono text-mono-sm text-light-on-surface-muted dark:bg-dark-surface-subtle dark:text-dark-on-surface-muted">
+                            Base {item.base_lpa}L
+                          </span>
+                        )}
+                        {item.ctc_needs_review && (
+                          <span
+                            title="Compensation needs manual review — check full JD"
+                            className="inline-flex items-center gap-1 rounded-md bg-light-amber-soft px-1.5 py-0.5 font-label text-[11px] text-light-on-amber-soft dark:bg-dark-amber-soft dark:text-dark-on-amber-soft"
+                          >
+                            <AlertCircle className="h-3 w-3" />
+                            Review
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     {/* Compact Skills: at most 3 pills + "+N" */}
                     {skills.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -911,12 +1005,23 @@ export default function ExplorerTab({
                 {/* 3. Compensation: CTC and Base / Fixed side by side */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="rounded-lg bg-light-surface-subtle px-4 py-2.5 dark:bg-dark-surface-subtle">
-                    <div className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                      CTC
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                        CTC
+                      </span>
+                      {activeData.ctc_needs_review && (
+                        <span
+                          title="Compensation needs manual review — check full JD"
+                          className="inline-flex items-center gap-1 rounded-md bg-light-amber-soft px-1.5 py-0.5 font-label text-[11px] text-light-on-amber-soft dark:bg-dark-amber-soft dark:text-dark-on-amber-soft"
+                        >
+                          <AlertCircle className="h-3 w-3" />
+                          Review
+                        </span>
+                      )}
                     </div>
-                    {activeData.ctc ? (
+                    {activeData.ctc_raw_short || activeData.ctc ? (
                       <div className="mt-0.5 font-label text-label-lg font-semibold text-light-emerald dark:text-dark-emerald">
-                        {activeData.ctc}
+                        {activeData.ctc_raw_short || activeData.ctc}
                       </div>
                     ) : (
                       <div className="mt-0.5 min-h-[18px]" aria-hidden="true" />
@@ -927,9 +1032,9 @@ export default function ExplorerTab({
                     <div className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
                       Base / Fixed
                     </div>
-                    {activeData.base_salary ? (
+                    {activeData.base_salary || activeData.base_lpa != null ? (
                       <div className="mt-0.5 font-label text-label-lg font-semibold text-light-on-surface dark:text-dark-on-surface">
-                        {activeData.base_salary}
+                        {activeData.base_salary || `Base ${activeData.base_lpa}L`}
                       </div>
                     ) : (
                       <div className="mt-0.5 min-h-[18px]" aria-hidden="true" />
