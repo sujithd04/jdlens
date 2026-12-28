@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from .db import init_app_tables, sync_proforma_index
-from .routers import analytics, auth, chat, jds, matcher, proformas, resumes
+from .routers import analytics, auth, chat, jds, learning_queue, matcher, proformas, resumes
 
 
 @asynccontextmanager
@@ -45,6 +45,7 @@ app.include_router(chat.router)
 app.include_router(jds.router)
 app.include_router(resumes.router)
 app.include_router(resumes.public_router)
+app.include_router(learning_queue.router)
 
 
 @app.get("/api/health")

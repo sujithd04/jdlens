@@ -225,3 +225,7 @@ Deployed **JDLens** (frontend on Cloudflare Pages) and the hardened **FastAPI** 
 ## Phase 8 - Step 4: Collapsible Sidebar & CopySkillsModal
 - **Changes:** Ported CopySkillsModal.jsx (Obsidian Markdown, Resume comma-separated, Plain Bullets, Role Tag filters, Exclude Done, demand/notes toggles) wired to App sidebar (Combined), LearningQueueTab (To Learn, replacing duplicate Markdown export), and MatcherTab (Current Skills); replaced overflowing top bar in App.jsx with collapsible left sidebar (~220px/64px) + mobile drawer.
 - **Challenges & Mitigations:** Preserved JDLens public guest architecture (dynamic JD count badge, Reset My Data, cold-start banner, VITE_ENABLE_ADMIN gate) while eliminating horizontal tab overflow across desktop and mobile.
+
+## Phase 8 - Step 2A Fix: Wired learning_queue Router & Guest Demand API
+- **Challenge:** Live POST /api/learning-queue/demand returned 404 because learning_queue.py was copied from Berozgaar without mounting it in main.py or adding the stateless guest demand endpoint.
+- **Mitigation:** Ensured user_learning_queue DDL in db.py, locked DB routes behind require_authenticated_user, added IP-rate-limited stateless POST /api/learning-queue/demand backed by _get_ras_list_cache(), and mounted learning_queue.router in main.py.

@@ -443,6 +443,28 @@ def init_app_tables() -> None:
             "CREATE INDEX IF NOT EXISTS idx_user_resumes_user_active ON user_resumes(user_id, is_active);"
         )
 
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS user_learning_queue (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                skill_name TEXT NOT NULL,
+                role_tag TEXT NOT NULL DEFAULT 'General',
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'to_learn',
+                priority TEXT NOT NULL DEFAULT 'medium',
+                notes TEXT NOT NULL DEFAULT '',
+                source_proforma_id INTEGER NULL,
+                created_at TIMESTAMPTZ DEFAULT NOW(),
+                updated_at TIMESTAMPTZ DEFAULT NOW()
+            )
+        """)
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_user_learning_queue_user_skill ON user_learning_queue(user_id, LOWER(skill_name));"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_user_learning_queue_user_tag_order ON user_learning_queue(user_id, role_tag, sort_order);"
+        )
+
         ensure_proforma_tag_columns(conn)
         conn.commit()
     finally:

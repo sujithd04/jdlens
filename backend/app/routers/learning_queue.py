@@ -8,9 +8,11 @@ from typing import Optional, Union
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from ..auth import get_current_user
+from ..auth import require_authenticated_user
 from ..db import get_db
+from ..rate_limit import enforce_ip_rate_limit
 from ..services.skills import CANONICAL_SKILL_MAP, RAW_SKILL_CATALOG
+from .proformas import _get_ras_list_cache
 
 router = APIRouter(prefix="/api/learning-queue", tags=["Learning Queue"])
 
@@ -48,6 +50,11 @@ class ReorderItem(BaseModel):
 
 class LearningQueueReorderRequest(BaseModel):
     items: list[ReorderItem]
+
+
+class LearningQueueDemandRequest(BaseModel):
+    skills: list[str]
+    starred_ids: list[int] = []
 
 
 def _clean_role_tag(raw: Optional[str]) -> str:
@@ -152,9 +159,43 @@ def _fetch_ordered_items(db: psycopg.Connection, user_id: int) -> list[dict]:
     return [_serialize_item(dict(r), asked_counts, starred_counts) for r in rows]
 
 
+@router.post("/demand")
+def compute_learning_queue_demand(
+    payload: LearningQueueDemandRequest,
+    _: None = Depends(enforce_ip_rate_limit),
+):
+    raw_skills = (payload.skills or [])[:100]
+    starred_set = {int(pid) for pid in (payload.starred_ids or []) if pid is not None}
+
+    asked_counts: Counter[str] = Counter()
+    starred_counts: Counter[str] = Counter()
+    for item in _get_ras_list_cache():
+        is_starred = int(item["id"]) in starred_set
+        seen_lower: set[str] = set()
+        for sk in item.get("skills") or []:
+            canon, _ = _canonicalize_if_known(str(sk))
+            low = canon.lower()
+            if not low or low in seen_lower:
+                continue
+            seen_lower.add(low)
+            asked_counts[low] += 1
+            if is_starred:
+                starred_counts[low] += 1
+
+    demand: dict[str, dict[str, int]] = {}
+    for raw in raw_skills:
+        canon, _ = _canonicalize_if_known(str(raw))
+        low = canon.lower()
+        demand[raw] = {
+            "asked_by_count": asked_counts.get(low, 0),
+            "starred_demand_count": starred_counts.get(low, 0),
+        }
+    return {"demand": demand}
+
+
 @router.get("")
 def list_learning_queue(
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_authenticated_user),
     db: psycopg.Connection = Depends(get_db),
 ):
     uid = current_user["id"]
@@ -165,7 +206,7 @@ def list_learning_queue(
 @router.post("")
 def add_learning_queue_item(
     payload: LearningQueueCreate,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_authenticated_user),
     db: psycopg.Connection = Depends(get_db),
 ):
     uid = current_user["id"]
@@ -262,7 +303,7 @@ def add_learning_queue_item(
 @router.post("/reorder")
 def reorder_learning_queue(
     payload: LearningQueueReorderRequest,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_authenticated_user),
     db: psycopg.Connection = Depends(get_db),
 ):
     uid = current_user["id"]
@@ -288,7 +329,7 @@ def reorder_learning_queue(
 def update_learning_queue_item(
     item_id: int,
     payload: LearningQueueUpdate,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_authenticated_user),
     db: psycopg.Connection = Depends(get_db),
 ):
     uid = current_user["id"]
@@ -359,7 +400,7 @@ def update_learning_queue_item(
 @router.delete("/{item_id}")
 def delete_learning_queue_item(
     item_id: int,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_authenticated_user),
     db: psycopg.Connection = Depends(get_db),
 ):
     uid = current_user["id"]
@@ -376,7 +417,7 @@ def delete_learning_queue_item(
 @router.post("/{item_id}/promote")
 def promote_learning_queue_item(
     item_id: int,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_authenticated_user),
     db: psycopg.Connection = Depends(get_db),
 ):
     uid = current_user["id"]
