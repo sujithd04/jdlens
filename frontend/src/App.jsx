@@ -102,6 +102,7 @@ export default function App() {
   const [learningQueueLoading, setLearningQueueLoading] = useState(false);
 
   const isAuthed = Boolean(getAuthToken());
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const loadLearningQueue = useCallback(async () => {
     setLearningQueueLoading(true);
@@ -165,7 +166,6 @@ export default function App() {
       return false;
     }
   });
-  const [refreshKey, setRefreshKey] = useState(0);
 
   const toggleSidebarCollapsed = useCallback(() => {
     setSidebarCollapsed((prev) => {

@@ -229,3 +229,11 @@ Deployed **JDLens** (frontend on Cloudflare Pages) and the hardened **FastAPI** 
 ## Phase 8 - Step 2A Fix: Wired learning_queue Router & Guest Demand API
 - **Challenge:** Live POST /api/learning-queue/demand returned 404 because learning_queue.py was copied from Berozgaar without mounting it in main.py or adding the stateless guest demand endpoint.
 - **Mitigation:** Ensured user_learning_queue DDL in db.py, locked DB routes behind require_authenticated_user, added IP-rate-limited stateless POST /api/learning-queue/demand backed by _get_ras_list_cache(), and mounted learning_queue.router in main.py.
+
+## Phase 8 - Render Manual Deploy Fix
+- **Challenge:** Live API returned 404 on /api/learning-queue/demand because Render remained on Dec 17 commit 54d4f3e; auto-deploy had not run for Phase 8 commits (060f3ef, d3f65bc).
+- **Mitigation:** Triggered Manual Deploy for latest commit d3f65bc on Render Dashboard and verified live queue/resume routes.
+
+## Phase 8 - Blank Page TDZ Fix (App.jsx)
+- **Challenge:** Live Cloudflare Pages site rendered a blank page with ReferenceError: Cannot access k before initialization (minified refreshKey).
+- **Mitigation:** Moved const [refreshKey, setRefreshKey] = useState(0) from line 168 to directly below isAuthed (line 104), above the useEffect at line 151 that depends on it; rebuilt and redeployed to Cloudflare Pages.
